@@ -7,6 +7,7 @@ import {
   invoiceNumber,
   invoiceState,
   invoiceTotals,
+  invoiceFigureLabels,
   invoiceFiguresWithData,
   invoiceTotalsFor,
   invoicesCsv,
@@ -204,6 +205,27 @@ describe("numbers, dates, totals and CSV", () => {
         drafts: 3,
       }),
     ).toEqual(["owed", "overdue", "paid", "drafts"]);
+  });
+
+  it("names what the owed and overdue figures count, one or many (page review)", () => {
+    // "Owed on 1 sent" left the reader to guess what was sent.
+    const t: InvoiceTotals = {
+      outstanding: { count: 1, amount: 900 },
+      overdue: { count: 3, amount: 500 },
+      paidThisMonth: 0,
+      drafts: 0,
+    };
+    expect(invoiceFigureLabels(t)).toEqual({
+      owed: "Owed on 1 sent invoice",
+      overdue: "Overdue on 3 invoices",
+    });
+    expect(
+      invoiceFigureLabels({
+        ...t,
+        outstanding: { count: 4, amount: 900 },
+        overdue: { count: 1, amount: 100 },
+      }),
+    ).toEqual({ owed: "Owed on 4 sent invoices", overdue: "Overdue on 1 invoice" });
   });
 
   it("says what the empty figures would have shown as zeros, in one sentence", () => {

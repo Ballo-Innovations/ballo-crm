@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { resolveVocabulary } from "@/modules/industry/service";
 import { checkDefinition } from "@/modules/reports/service";
 
 import { applyReportAi, reportFromWords, reportVocabulary } from "./report-words";
@@ -134,5 +135,60 @@ describe("questions a report cannot answer (E21-08)", () => {
   it("never refuses a refinement of a report on screen", () => {
     const base = reportFromWords("deals by owner", null).definition;
     expect(reportFromWords("as a line chart", base).cannot).toBeUndefined();
+  });
+});
+
+// Page review: an organisation asks in its own words (a school's enquiries and admissions, a
+// church's touchpoints), the reply uses them, and the standard words still work.
+describe("asking in the organisation's words", () => {
+  const school = resolveVocabulary("school");
+  const church = resolveVocabulary("church");
+
+  it("reads a source by the organisation's noun and answers in its words", () => {
+    const r = reportFromWords("How many qualified enquiries per month", null, school);
+    expect(r.definition).toMatchObject({ source: "leads", groupBy: "createdAt", view: "line" });
+    expect(r.definition.filters).toEqual([{ field: "status", op: "is", value: "QUALIFIED" }]);
+    expect(r.understood[0]).toBe("about enquiries");
+    expect(
+      reportFromWords("Total admission value by owner", null, school).definition,
+    ).toMatchObject({ source: "deals", groupBy: "owner", measure: { fn: "sum", field: "amount" } });
+    expect(
+      reportFromWords("Enrolment agreements by status", null, school).definition,
+    ).toMatchObject({ source: "contracts", groupBy: "status" });
+    expect(reportFromWords("Touchpoints by type", null, church).definition).toMatchObject({
+      source: "activities",
+      groupBy: "type",
+    });
+  });
+
+  it("groups by a field the organisation names in its words", () => {
+    const r = reportFromWords("Admissions by family", null, school);
+    expect(r.definition.groupBy).toBe("account");
+    expect(r.understood).toContain("grouped by family");
+  });
+
+  it("switches source when a refinement names another in its words", () => {
+    const base = reportFromWords("admissions by owner", null, school).definition;
+    expect(reportFromWords("show enquiries instead", base, school).definition.source).toBe("leads");
+  });
+
+  it("still reads the standard words", () => {
+    expect(reportFromWords("won deals by account", null, school).definition.source).toBe("deals");
+    expect(reportFromWords("how many leads per month", null, school).definition.source).toBe(
+      "leads",
+    );
+  });
+
+  it("says what it can answer in the organisation's words", () => {
+    const r = reportFromWords("what's the weather like tomorrow", null, school);
+    expect(r.cannot).toMatch(/^I can't answer that from your records/);
+    expect(r.cannot).toMatch(/enquiries, admissions, families or activities/);
+  });
+
+  it("names Brutus's reading in the organisation's words too", () => {
+    const rules = reportFromWords("what money is coming in next quarter", null, school);
+    const r = applyReportAi(rules, { source: "leads", groupBy: "company" }, null, school);
+    expect(r.definition).toMatchObject({ source: "leads", groupBy: "company" });
+    expect(r.understood).toEqual(expect.arrayContaining(["about enquiries", "grouped by family"]));
   });
 });

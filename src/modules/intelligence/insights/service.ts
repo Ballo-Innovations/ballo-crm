@@ -8,11 +8,14 @@
 import type { InsightSeverity } from "@prisma/client";
 
 import { DEFAULT_CURRENCY, formatMoney } from "@/lib/money";
+import { word } from "@/modules/industry/service";
+import type { NounKey, Vocabulary } from "@/modules/industry/types";
 import { DEFAULT_STAGE_CONFIG, isOpenStage, lastOpenStage } from "@/modules/pipeline/service";
 import { LOST_STAGE, WON_STAGE } from "@/modules/pipeline/types";
 import { sectorName, sectorNames, sectorSlug } from "@/modules/sectors/service";
 import { DEFAULT_SECTORS, type SectorKey } from "@/modules/sectors/types";
 
+import type { BoardWords } from "./board";
 import type { InsightDraft, InsightSnapshot } from "./types";
 
 export const INSIGHT_THRESHOLDS = {
@@ -341,5 +344,22 @@ export function planInsightSync(
     create,
     update,
     remove: stored.filter((s) => !wanted.has(insightKey(s))).map((s) => s.id),
+  };
+}
+
+/**
+ * The Insights page's words for an organisation, in lower case (page review): its own words for
+ * an account and a deal, and what the rules look at ("admissions, families, activities and
+ * enrolment agreements" for a school). Contracts are left out while they are switched off.
+ */
+export function insightWords(v: Vocabulary, contractsOn: boolean): BoardWords {
+  const many = (noun: NounKey) => word(v, noun, { plural: true, lower: true });
+  const looked: NounKey[] = ["deal", "account", "engagement"];
+  if (contractsOn) looked.push("contract");
+  const scope = looked.map(many);
+  return {
+    account: { one: word(v, "account", { lower: true }), many: many("account") },
+    deals: many("deal"),
+    scope: `${scope.slice(0, -1).join(", ")} and ${scope[scope.length - 1]}`,
   };
 }

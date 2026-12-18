@@ -21,13 +21,13 @@ import {
   quarterLeaderboard,
   quarterTotals,
   salesBriefing,
+  salesKpiLabels,
   STALE_AFTER_DAYS,
 } from "@/modules/dashboards/service";
 import { getFunnel } from "@/modules/funnel/queries";
 import { formatDays } from "@/modules/funnel/service";
 import { wonToLive } from "@/modules/handover/queries";
 import { getIndustryView } from "@/modules/industry/queries";
-import { word } from "@/modules/industry/service";
 import { getStageLabels } from "@/modules/pipeline/queries";
 import { MAIN_PIPELINE } from "@/modules/pipeline/types";
 import { formatAttainment } from "@/modules/targets/service";
@@ -73,7 +73,7 @@ export default async function SalesDashboardPage({
     }).catch(() => "error" as const),
   ]);
   const STAGE_LABEL = await getStageLabels(user);
-  const pipelineWord = word((await getIndustryView(user.organisationId)).vocabulary, "pipeline");
+  const { vocabulary } = await getIndustryView(user.organisationId);
   const heading = (
     <div className="flex flex-col gap-3">
       <SectionHeader
@@ -105,6 +105,13 @@ export default async function SalesDashboardPage({
   const mine = user.role === "REP";
   const qt = quarterTotals(data.quarterTargets?.byOwner);
   const conversion = leadToWon(data.funnel);
+  // Page review: the key figures name the organisation's own records ("admissions").
+  const kpi = salesKpiLabels(vocabulary, {
+    open: data.open.count,
+    won: conversion.won,
+    entered: conversion.entered,
+    staleDays: STALE_AFTER_DAYS,
+  });
   const briefing = salesBriefing({
     stale: data.stale,
     staleCount: data.staleCount,
@@ -144,7 +151,7 @@ export default async function SalesDashboardPage({
             icon={TrendingUp}
             highlight
             value={fmt.valueCompact(data.open.total)}
-            label={`Open pipeline, ${data.open.count} open ${data.open.count === 1 ? "deal" : "deals"}`}
+            label={kpi.open}
             href="/pipeline"
           />
         </div>
@@ -156,11 +163,7 @@ export default async function SalesDashboardPage({
           />
         </div>
         <div data-testid="kpi-conversion">
-          <KpiCard
-            icon={Percent}
-            value={formatRate(conversion.rate)}
-            label={`Lead to won, ${conversion.won} of ${conversion.entered} deals`}
-          />
+          <KpiCard icon={Percent} value={formatRate(conversion.rate)} label={kpi.conversion} />
         </div>
         <div data-testid="kpi-stale">
           <KpiCard
@@ -168,7 +171,7 @@ export default async function SalesDashboardPage({
             value={
               <span className={data.staleCount ? "text-danger" : undefined}>{data.staleCount}</span>
             }
-            label={`Stale deals, no activity for ${STALE_AFTER_DAYS}+ days`}
+            label={kpi.stale}
             href={data.staleCount ? "#stale-h" : undefined}
           />
         </div>
@@ -379,7 +382,8 @@ export default async function SalesDashboardPage({
         view={funnel}
         labels={STAGE_LABEL}
         locale={fmt}
-        pipelineLabel={pipelineWord}
+        vocabulary={vocabulary}
+        params={sp}
       />
 
       {live && (

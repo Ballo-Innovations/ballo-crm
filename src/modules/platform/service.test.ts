@@ -13,6 +13,7 @@ import {
   PROMO_CODE_PATTERN,
   promoCodeUsable,
   summarise,
+  summaryLine,
   trialDaysLeft,
   trialEndsWithinWeek,
   trialLeftLabel,
@@ -198,6 +199,12 @@ describe("summarise", () => {
     ).toEqual({ total: 4, trialing: 2, active: 1, suspended: 1, readOnly: 1 });
     expect(summarise([])).toEqual({ total: 0, trialing: 0, active: 0, suspended: 0, readOnly: 0 });
   });
+
+  it("says the totals in a line, in UK spelling (page review)", () => {
+    expect(summaryLine({ total: 4, trialing: 2, active: 1, suspended: 1, readOnly: 1 })).toBe(
+      "4 on the platform: 2 trialling, 1 active, 1 suspended; 1 read-only (trial ended or payment overdue).",
+    );
+  });
 });
 
 describe("the list's filters (page review)", () => {
@@ -207,6 +214,8 @@ describe("the list's filters (page review)", () => {
     expect(consoleStatus({ status: "ACTIVE", access: "FULL" })).toBe("active");
     expect(consoleStatus({ status: "ACTIVE", access: "READ_ONLY" })).toBe("overdue");
     expect(consoleStatus({ status: "SUSPENDED", access: "SUSPENDED" })).toBe("suspended");
+    // Page review: UK spelling, as everywhere else in the app.
+    expect(CONSOLE_STATUS_LABEL.trialing).toBe("Trialling");
     expect(CONSOLE_STATUS_LABEL.trialEnded).toBe("Trial ended");
     expect(CONSOLE_STATUS_LABEL.overdue).toBe("Payment overdue");
   });

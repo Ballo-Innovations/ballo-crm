@@ -17,23 +17,26 @@ function dayOf(iso: string): Date | undefined {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : undefined;
 }
 
-/**
- * A date field for a plain form (page review): the date reads "23 Nov 2026", never the
- * browser's 23/11/2026, a calendar opens under it (Esc closes it, focus goes back), and a
- * hidden input sends the ISO date under `name`, as a native date input would.
- */
-export function DateField({
-  name,
-  label,
-  defaultValue,
-  className,
-}: {
+type DateFieldProps = {
   name: string;
   label: string;
   /** ISO date, "2026-11-23". */
   defaultValue: string;
   className?: string;
-}) {
+};
+
+/**
+ * A date field for a plain form (page review): the date reads "23 Nov 2026", never the
+ * browser's 23/11/2026, a calendar opens under it (Esc closes it, focus goes back), and a
+ * hidden input sends the ISO date under `name`, as a native date input would. When the page
+ * comes back with another date (a link that changes the range), the field shows that one
+ * rather than the date picked before, so it never sends a range the page is not showing.
+ */
+export function DateField(props: DateFieldProps) {
+  return <PickedDate key={props.defaultValue} {...props} />;
+}
+
+function PickedDate({ name, label, defaultValue, className }: DateFieldProps) {
   const fmt = useFormat();
   const id = useId();
   const [value, setValue] = useState(defaultValue);

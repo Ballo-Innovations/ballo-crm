@@ -352,3 +352,54 @@ describe("one pipeline at a time", () => {
     expect((await getFunnel(admin, { ...RANGE, pipeline: "NOPE" }, NOW)).pipeline).toBe("MAIN");
   });
 });
+
+// Page review: the sector filter offers the organisation's own list (its own sectors, archived
+// ones too, as every list filter does) and filters by any of them, not only the standard keys.
+describe("the organisation's own sectors", () => {
+  beforeAll(async () => {
+    await org.db.sectorOption.createMany({
+      data: [
+        { key: "AGRI_FOOD", name: "Agriculture & food", order: 90 },
+        { key: "OLD_LINE", name: "Old line", order: 91, archived: true },
+      ],
+    });
+    const farmsId = (
+      await org.db.account.create({
+        data: { name: `${TAG} Chisamba Farms`, sector: "AGRI_FOOD", ownerId: rep.id },
+      })
+    ).id;
+    await seedDeal("Farm", rep, farmsId, [["QUALIFY", 4]]);
+    await org.db.lead.create({
+      data: {
+        company: `${TAG} Mkushi Grain`,
+        contactName: "E",
+        ownerId: rep.id,
+        status: "NEW",
+        sector: "AGRI_FOOD",
+        createdAt: at(7),
+      },
+    });
+  });
+
+  it("offers every sector of the organisation, its own and archived ones included", async () => {
+    const v = await getFunnel(admin, RANGE, NOW);
+    expect(v.sectors).toContainEqual({
+      key: "AGRI_FOOD",
+      name: "Agriculture & food",
+      archived: false,
+    });
+    expect(v.sectors).toContainEqual({ key: "OLD_LINE", name: "Old line", archived: true });
+    expect(v.sectors.map((s) => s.key)).toContain("MINING");
+  });
+
+  it("filters by the organisation's own sector", async () => {
+    const v = await getFunnel(admin, { ...RANGE, sector: "AGRI_FOOD" }, NOW);
+    expect(v.sector).toBe("AGRI_FOOD");
+    expect(v.dealToWon.deals).toBe(1);
+    expect(v.leadToDeal.leads).toBe(1);
+    // An archived sector still filters: records may keep it.
+    const old = await getFunnel(admin, { ...RANGE, sector: "OLD_LINE" }, NOW);
+    expect(old.sector).toBe("OLD_LINE");
+    expect(old.dealToWon.deals).toBe(0);
+  });
+});

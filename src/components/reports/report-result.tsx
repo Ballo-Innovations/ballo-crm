@@ -13,20 +13,24 @@ import {
   YAxis,
 } from "recharts";
 
+import { useVocabulary } from "@/components/industry/industry-provider";
 import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { cn } from "@/lib/utils";
-import { fieldOf, formatCell, formatMeasure, groupLabel } from "@/modules/reports/service";
 import {
-  MEASURE_LABEL,
-  type ReportDefinition,
-  type ReportLabels,
-  type ReportResult,
-} from "@/modules/reports/types";
+  fieldLabel,
+  fieldOf,
+  formatCell,
+  formatMeasure,
+  groupLabel,
+  measureLabel,
+} from "@/modules/reports/service";
+import type { ReportDefinition, ReportLabels, ReportResult } from "@/modules/reports/types";
 
 /**
  * A report's result (E17-07): a chart, a table of groups or a page of rows. Stored keys read in
- * the organisation's words (`labels`: its stage names), and a chart's money axis is compact.
+ * the organisation's words (`labels`: its stage names), so do the headings (a school's
+ * "Admission" and "Family" columns, page review), and a chart's money axis is compact.
  */
 export function ResultView({
   def,
@@ -68,7 +72,7 @@ export function ResultView({
     ) : result.groups ? (
       <GroupTable def={def} result={result} labels={labels} />
     ) : (
-      <RowTable result={result} running={running} onPage={onPage} labels={labels} />
+      <RowTable def={def} result={result} running={running} onPage={onPage} labels={labels} />
     );
   return (
     <section
@@ -100,18 +104,16 @@ function GroupTable({
   labels?: ReportLabels;
 }) {
   const { currency: code, unit } = useFormat();
+  const v = useVocabulary();
   const currency = { currency: code, unit };
   const g = fieldOf(def.source, def.groupBy)!;
-  const measure =
-    def.measure.fn === "count"
-      ? "Records"
-      : `${MEASURE_LABEL[def.measure.fn]} of ${fieldOf(def.source, def.measure.field)?.label.toLowerCase()}`;
+  const measure = def.measure.fn === "count" ? "Records" : measureLabel(def, v);
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="text-mute text-left text-xs">
-            <th className="py-2 pr-4 font-semibold">{g.label}</th>
+            <th className="py-2 pr-4 font-semibold">{fieldLabel(def.source, g, v)}</th>
             <th className="py-2 pr-4 text-right font-semibold">{measure}</th>
             {def.measure.fn !== "count" && (
               <th className="py-2 text-right font-semibold">Records</th>
@@ -137,17 +139,20 @@ function GroupTable({
 }
 
 function RowTable({
+  def,
   result,
   running,
   onPage,
   labels,
 }: {
+  def: ReportDefinition;
   result: ReportResult;
   running?: boolean;
   onPage?: (page: number) => void;
   labels?: ReportLabels;
 }) {
   const { currency: code, unit } = useFormat();
+  const v = useVocabulary();
   const currency = { currency: code, unit };
   return (
     <>
@@ -163,7 +168,7 @@ function RowTable({
                     (c.kind === "money" || c.kind === "number") && "text-right",
                   )}
                 >
-                  {c.label}
+                  {fieldLabel(def.source, c, v)}
                 </th>
               ))}
             </tr>

@@ -82,16 +82,16 @@ function Money({ ngwee }: { ngwee: number }) {
   return <span title={fmt.money(ngwee)}>{fmt.moneyCompact(ngwee)}</span>;
 }
 
-/** Engagement as a short bar and its number; lime from 75 up. */
+/**
+ * Engagement as a short bar and its number, in ink whatever the score: the length and the
+ * number carry it, and lime is never a status (page review).
+ */
 function EngagementBar({ value }: { value: number }) {
   const v = Math.max(0, Math.min(100, value));
   return (
     <span className="inline-flex items-center justify-end gap-2">
       <span aria-hidden className="bg-card block h-1.5 w-12 overflow-hidden rounded-full">
-        <span
-          className={cn("block h-full rounded-full", v >= 75 ? "bg-signal" : "bg-ink")}
-          style={{ width: `${v}%` }}
-        />
+        <span className="bg-ink block h-full rounded-full" style={{ width: `${v}%` }} />
       </span>
       <span className="min-w-6 tabular-nums">{v}</span>
     </span>
@@ -99,7 +99,13 @@ function EngagementBar({ value }: { value: number }) {
 }
 
 /** Lifecycle as a pill, like contract status: black when active, red at risk (A2 design). */
-function LifecyclePill({ lifecycle, label }: { lifecycle: AccountRow["lifecycle"]; label: string }) {
+function LifecyclePill({
+  lifecycle,
+  label,
+}: {
+  lifecycle: AccountRow["lifecycle"];
+  label: string;
+}) {
   return (
     <Pill
       strong={lifecycle === "ACTIVE"}
@@ -437,12 +443,15 @@ export function AccountsList({
                   key={k.label}
                   className="bg-soft flex min-w-0 flex-col gap-1 rounded-[18px] p-3 md:flex-row md:items-center md:gap-3 md:p-4"
                 >
-                  {/* Page review: lime marks the highlighted figure's icon, never the whole tile. */}
+                  {/*
+                    Page review: the highlighted figure's icon is ink, since the hero New button
+                    in the same card is its one lime element.
+                  */}
                   <span
                     aria-hidden
                     className={cn(
                       "hidden size-9 shrink-0 place-items-center rounded-full md:grid",
-                      k.highlight ? "bg-signal text-signal-fg" : "bg-card",
+                      k.highlight ? "bg-ink text-shell" : "bg-card",
                     )}
                   >
                     <k.icon className="size-[18px]" />
@@ -494,34 +503,38 @@ export function AccountsList({
               onClearAll={clearAll}
               compact
               leading={
-            <div
-              role="tablist"
-              aria-label="Lifecycle"
-              className="-mx-1 flex max-w-full gap-1.5 overflow-x-auto px-1 pb-0.5 lg:mx-0 lg:px-0 lg:pb-0"
-            >
-              {([undefined, ...LIFECYCLES] as const).map((l) => {
-                const on = l ? view.lifecycle.length === 1 && view.lifecycle[0] === l : view.lifecycle.length === 0;
-                const count = l ? result.summary.counts[l] : result.summary.accounts;
-                return (
-                  <button
-                    key={l ?? "all"}
-                    type="button"
-                    role="tab"
-                    aria-selected={on}
-                    onClick={() => go({ lifecycle: l ? [l] : [] })}
-                    className={cn(
-                      "flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap transition-colors",
-                      on ? "bg-ink text-shell" : "bg-soft hover:bg-line",
-                    )}
-                  >
-                    {l ? vocabulary.labels.lifecycle[l] : "All"}
-                    <span className={cn("text-xs tabular-nums", on ? "opacity-70" : "text-mute")}>
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                <div
+                  role="tablist"
+                  aria-label="Lifecycle"
+                  className="-mx-1 flex max-w-full gap-1.5 overflow-x-auto px-1 pb-0.5 lg:mx-0 lg:px-0 lg:pb-0"
+                >
+                  {([undefined, ...LIFECYCLES] as const).map((l) => {
+                    const on = l
+                      ? view.lifecycle.length === 1 && view.lifecycle[0] === l
+                      : view.lifecycle.length === 0;
+                    const count = l ? result.summary.counts[l] : result.summary.accounts;
+                    return (
+                      <button
+                        key={l ?? "all"}
+                        type="button"
+                        role="tab"
+                        aria-selected={on}
+                        onClick={() => go({ lifecycle: l ? [l] : [] })}
+                        className={cn(
+                          "flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap transition-colors",
+                          on ? "bg-ink text-shell" : "bg-soft hover:bg-line",
+                        )}
+                      >
+                        {l ? vocabulary.labels.lifecycle[l] : "All"}
+                        <span
+                          className={cn("text-xs tabular-nums", on ? "opacity-70" : "text-mute")}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               }
             >
               <label className="bg-soft flex h-10 items-center gap-1.5 rounded-full pr-2 pl-3.5 text-sm md:hidden">

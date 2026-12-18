@@ -144,7 +144,9 @@ export function StatusBoard({
       if (optimistic) addMove({ id: lead.id, status: input.status });
       const fields = await changes.move(lead, input);
       setAnnounce(
-        fields ? `${lead.company} did not move` : `${lead.company} moved to ${LEAD_STATUS_LABEL[input.status]}`,
+        fields
+          ? `${lead.company} did not move`
+          : `${lead.company} moved to ${LEAD_STATUS_LABEL[input.status]}`,
       );
       after?.(fields);
     };
@@ -228,11 +230,12 @@ export function StatusBoard({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        {/* phone: jump straight to a column */}
+        {/* phone: jump straight to a column. The pills wrap instead of scrolling, so every
+            column shows, and Closed takes the next line (page review). */}
         <div
           role="group"
           aria-label="Jump to a column"
-          className="-mx-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 md:hidden"
+          className="flex basis-full flex-wrap gap-1.5 md:hidden"
         >
           {columns.map((c) => (
             <button
@@ -245,7 +248,7 @@ export function StatusBoard({
                   block: "nearest",
                 })
               }
-              className="bg-card hover:bg-soft flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium"
+              className="bg-card hover:bg-soft flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium"
             >
               {LEAD_STATUS_LABEL[c.status]}
               <span className="text-mute tabular-nums">{c.total}</span>
@@ -253,7 +256,9 @@ export function StatusBoard({
           ))}
         </div>
         <p className="text-mute hidden flex-1 text-[13px] md:block">
-          {canEdit ? "Drag a card to change its status." : `Each column is a status your ${leads} are at.`}
+          {canEdit
+            ? "Drag a card to change its status."
+            : `Each column is a status your ${leads} are at.`}
         </p>
         <ActionMenu
           title={`Closed ${leads}`}
@@ -281,7 +286,7 @@ export function StatusBoard({
         <div
           className={cn(
             // phone: one column at a time, swiped; wider: all four side by side
-            "-mx-3 flex snap-x snap-mandatory scroll-px-3 gap-2.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none]",
+            "-mx-3 flex snap-x snap-mandatory scroll-px-3 [scrollbar-width:none] gap-2.5 overflow-x-auto px-3 pb-2",
             "md:mx-0 md:grid md:snap-none md:grid-cols-[repeat(4,minmax(210px,1fr))] md:items-start md:gap-3.5 md:px-0",
           )}
         >
@@ -448,9 +453,7 @@ function Column({
         <span className="bg-soft text-mute rounded-full px-2 py-px text-xs font-semibold tabular-nums">
           {col.total}
         </span>
-        {hint && (
-          <span className="text-mute ml-auto text-[12.5px] whitespace-nowrap">{hint}</span>
-        )}
+        {hint && <span className="text-mute ml-auto text-[12.5px] whitespace-nowrap">{hint}</span>}
       </header>
       {children}
     </section>

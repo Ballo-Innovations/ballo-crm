@@ -226,11 +226,15 @@ export async function runReport(user: SessionUser, raw: unknown, page = 1): Prom
   });
 }
 
-/** The report as CSV, for the export route. */
+/** The report as CSV, for the export route, its headers in the organisation's words. */
 export async function reportCsvFor(user: SessionUser, def: ReportDefinition): Promise<string> {
   assertCan(user, "records.view");
-  const rows = await loadRows(user, def.source);
-  return reportCsv(rows.slice(0, ROW_CAP), def, await getOrganisationLocale(user.organisationId));
+  const [rows, locale, industry] = await Promise.all([
+    loadRows(user, def.source),
+    getOrganisationLocale(user.organisationId),
+    getIndustryView(user.organisationId),
+  ]);
+  return reportCsv(rows.slice(0, ROW_CAP), def, locale, industry.vocabulary);
 }
 
 function toRow(

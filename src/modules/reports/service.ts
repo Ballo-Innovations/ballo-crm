@@ -18,13 +18,17 @@ function countUnit(field: Pick<ReportField, "deal">, m: ReportMoney): GoalUnit |
   return field.deal ? moneyOf(m).unit : undefined;
 }
 import { toCsv } from "@/modules/csv/service";
+import { organisationFieldWord } from "@/modules/industry/service";
+import type { NounKey, Vocabulary } from "@/modules/industry/types";
 import { LOST_STAGE, WON_STAGE } from "@/modules/pipeline/types";
 
 import {
   MAX_GROUPS,
+  MEASURE_LABEL,
   PAGE_SIZE,
   ROW_CAP,
   SOURCE_FIELDS,
+  SOURCE_LABEL,
   definitionSchema,
   type FilterOp,
   type ReportDefinition,
@@ -41,6 +45,59 @@ export function fieldOf(
   key: string | null | undefined,
 ): ReportField | undefined {
   return key ? SOURCE_FIELDS[source].find((f) => f.key === key) : undefined;
+}
+
+/** The record each source lists, so its name follows the organisation's words (page review). */
+export const SOURCE_NOUN: Readonly<Record<ReportSource, NounKey | null>> = {
+  leads: "lead",
+  deals: "deal",
+  accounts: "account",
+  activities: "engagement",
+  contracts: "contract",
+  quotes: null,
+};
+
+/**
+ * The fields named after a record, by source, so their labels follow the organisation's words
+ * too. "organisation" is a lead's organisation field: "Company" for B2B, a school's "Family".
+ */
+const FIELD_NOUN: Record<ReportSource, Readonly<Record<string, NounKey | "organisation">>> = {
+  leads: { company: "organisation", contactName: "contact", sector: "sector" },
+  deals: { name: "deal", account: "account", sector: "sector" },
+  accounts: { name: "account", sector: "sector" },
+  activities: { title: "engagement", account: "account", sector: "sector" },
+  contracts: { title: "contract", account: "account" },
+  quotes: { deal: "deal", account: "account" },
+};
+
+/**
+ * A source's name in the organisation's words (`v`): "Enquiries" for a school's leads,
+ * "Opportunities" for B2B deals. Without an organisation, the table's own name.
+ */
+export function sourceLabel(source: ReportSource, v?: Vocabulary): string {
+  const noun = SOURCE_NOUN[source];
+  return v && noun ? v.nouns[noun].many : SOURCE_LABEL[source];
+}
+
+/**
+ * A field's label in the organisation's words (`v`): a school's deals list "Admission" and
+ * "Family". Fields that are not a record keep their label, as they do without an organisation.
+ */
+export function fieldLabel(
+  source: ReportSource,
+  field: Pick<ReportField, "key" | "label">,
+  v?: Vocabulary,
+): string {
+  const noun = v ? FIELD_NOUN[source][field.key] : undefined;
+  if (!v || !noun) return field.label;
+  return noun === "organisation" ? organisationFieldWord(v) : v.nouns[noun].one;
+}
+
+/** What a report measures, as a heading: "Count", or "Sum of amount". */
+export function measureLabel(def: ReportDefinition, v?: Vocabulary): string {
+  const field = fieldOf(def.source, def.measure.field);
+  if (def.measure.fn === "count" || !field) return MEASURE_LABEL.count;
+  return `${MEASURE_LABEL[def.measure.fn]} of ${fieldLabel(def.source, field, v).toLowerCase()}`;
 }
 
 const OPS_FOR: Record<ReportField["kind"], readonly FilterOp[]> = {
@@ -290,18 +347,22 @@ export function formatMeasure(
     : formatMoney(value, moneyOf(money).currency, how);
 }
 
-/** The report as CSV: its groups when it groups, otherwise every row (not one page). */
+/**
+ * The report as CSV: its groups when it groups, otherwise every row (not one page). The headers
+ * are in the organisation's words (`v`, page review).
+ */
 export function reportCsv(
   rows: readonly ReportRow[],
   def: ReportDefinition,
   currency: ReportMoney = DEFAULT_CURRENCY,
+  v?: Vocabulary,
 ): string {
   const kept = applyFilters(rows, def, currency);
   if (def.groupBy) {
     const g = fieldOf(def.source, def.groupBy)!;
     return toCsv(
       [
-        g.label,
+        fieldLabel(def.source, g, v),
         def.measure.fn === "count" ? "Count" : `${def.measure.fn} of ${def.measure.field}`,
         "Records",
       ],
@@ -312,7 +373,7 @@ export function reportCsv(
     .map((c) => fieldOf(def.source, c))
     .filter((c): c is ReportField => !!c);
   return toCsv(
-    columns.map((c) => c.label),
+    columns.map((c) => fieldLabel(def.source, c, v)),
     kept.map((r) => columns.map((c) => r[c.key] ?? null)),
   );
 }

@@ -22,6 +22,7 @@ import { Pill } from "@/components/shared/pills";
 import { cn } from "@/lib/utils";
 import {
   INVOICE_STATE_LABEL,
+  invoiceFigureLabels,
   invoiceFiguresWithData,
   quietInvoicesLine,
 } from "@/modules/invoices/service";
@@ -136,21 +137,18 @@ export function InvoicesView({
   const t = view.totals;
   // Page review: a figure with nothing to show is said in words, with what comes next.
   const figures = invoiceFiguresWithData(t);
+  const labels = invoiceFigureLabels(t);
   const cards = {
     owed: (
       <KpiCard
         icon={Receipt}
         value={fmt.moneyCompact(t.outstanding.amount)}
-        label={`Owed on ${t.outstanding.count} sent`}
+        label={labels.owed}
         highlight
       />
     ),
     overdue: (
-      <KpiCard
-        icon={Clock}
-        value={fmt.moneyCompact(t.overdue.amount)}
-        label={`Overdue on ${t.overdue.count}`}
-      />
+      <KpiCard icon={Clock} value={fmt.moneyCompact(t.overdue.amount)} label={labels.overdue} />
     ),
     paid: (
       <KpiCard

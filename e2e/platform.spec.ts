@@ -88,7 +88,7 @@ test("a platform admin runs an organisation from the console, and it is audited"
 
   // The new company: Starter, trialing, one active member.
   const panel = await openOrganisation(page, company);
-  await expect(panel.getByTestId("org-status")).toHaveText("Trialing");
+  await expect(panel.getByTestId("org-status")).toHaveText("Trialling");
   await expect(panel.getByTestId("org-plan")).toHaveText("Starter");
   await expect(panel).toContainText("1 of 5");
   await expectNoHorizontalScroll(page);

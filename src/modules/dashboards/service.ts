@@ -25,6 +25,8 @@ import {
   type StageKey,
   WON_STAGE,
 } from "@/modules/pipeline/types";
+import { word } from "@/modules/industry/service";
+import type { Vocabulary } from "@/modules/industry/types";
 import { sectorKeyFromSlug, sectorSlug } from "@/modules/sectors/service";
 import { DEFAULT_SECTOR_KEYS, type SectorKey, type SectorOption } from "@/modules/sectors/types";
 
@@ -658,6 +660,22 @@ export function leadToWon(funnel: SalesDashboard["funnel"]): {
     if (i === funnel.length - 1 || run(i + 1) !== run(i)) won += f.count;
   });
   return { won, entered, rate: entered > 0 ? won / entered : null };
+}
+
+/**
+ * The labels of the Sales tab's key figures in the organisation's words (page review): "Lead to
+ * won, 11 of 120 opportunities" for B2B, "Enquiry to won, 11 of 120 admissions" for a school.
+ */
+export function salesKpiLabels(
+  v: Vocabulary,
+  figures: { open: number; won: number; entered: number; staleDays: number },
+): { open: string; conversion: string; stale: string } {
+  const deals = (n: number) => word(v, "deal", { plural: n !== 1, lower: true });
+  return {
+    open: `Open pipeline, ${figures.open} open ${deals(figures.open)}`,
+    conversion: `${word(v, "lead")} to won, ${figures.won} of ${figures.entered} ${deals(figures.entered)}`,
+    stale: `Stale ${word(v, "deal", { plural: true, lower: true })}, no activity for ${figures.staleDays}+ days`,
+  };
 }
 
 export type QuarterLeader = SalesDashboard["leaderboard"][number] & {

@@ -66,6 +66,14 @@ describe("funnel isolation", () => {
     expect(await b.db.stageChange.count({ where: { opportunityId: dealId } })).toBe(0);
   });
 
+  it("A's own sector is neither offered to B nor a filter there (page review)", async () => {
+    await a.db.sectorOption.create({ data: { key: "A_ONLY", name: "Only in A", order: 90 } });
+    const admin = await b.user("adm2", "ADMIN");
+    const v = await getFunnel(admin, { ...RANGE, sector: "A_ONLY" }, NOW);
+    expect(v.sectors.map((s) => s.key)).not.toContain("A_ONLY");
+    expect(v.sector).toBeNull();
+  });
+
   it("A's own admin does see them", async () => {
     const admin = await a.user("adm", "ADMIN");
     const v = await getFunnel(admin, RANGE, NOW);

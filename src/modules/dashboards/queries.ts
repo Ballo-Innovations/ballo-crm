@@ -8,7 +8,7 @@ import "server-only";
 
 import { AppError } from "@/lib/errors";
 import { tenantDb } from "@/lib/tenant-db";
-import { accountReadFilter, assertCan, type RbacUser, opportunityReadFilter } from "@/lib/rbac";
+import { assertCan, type RbacUser, opportunityReadFilter } from "@/lib/rbac";
 import { getPipelines, getStageConfig } from "@/modules/pipeline/queries";
 import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 import { listSectorOptions } from "@/modules/sectors/queries";

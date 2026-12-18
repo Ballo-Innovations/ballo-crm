@@ -2,10 +2,14 @@ import type { Lifecycle } from "@prisma/client";
 
 import { cn } from "@/lib/utils";
 
-/** Dot colour per lifecycle: black for live accounts, lime while onboarding, red at risk. */
+/**
+ * The dot per lifecycle, monochrome (page review: lime is never a status): a solid ink dot for
+ * live accounts, an ink ring while onboarding (on its way to live), a quiet grey dot for
+ * prospects and churned ones, red only at risk. Ink turns light in dark mode, so both read.
+ */
 const DOT: Record<Lifecycle, string> = {
   PROSPECT: "bg-bar2",
-  ONBOARDING: "bg-signal ring-1 ring-black/20",
+  ONBOARDING: "border-ink border-[1.5px]",
   ACTIVE: "bg-ink",
   AT_RISK: "bg-danger",
   CHURNED: "bg-bar2",

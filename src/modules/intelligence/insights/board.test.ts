@@ -101,4 +101,37 @@ describe("the briefing sentence", () => {
     expect(b.headline).toBe("Nothing is flagged right now.");
     expect(b.detail).toBe("No open insights. 0 new this week, 2 dismissed.");
   });
+
+  // Page review: the briefing speaks the organisation's words, not "deals" and "accounts".
+  const school = {
+    account: { one: "family", many: "families" },
+    deals: "admissions",
+    scope: "admissions, families, activities and enrolment agreements",
+  };
+
+  it("in the organisation's words, names its own records", () => {
+    const items = [ins("a"), ins("b", "OPPORTUNITY"), ins("b"), ins(null, "INFO", ago(10))];
+    const { groups, across } = groupInsightsByAccount(items, accounts);
+    const b = insightsBriefing(groups, across, weekSummary(items, 1, NOW), money, school);
+    expect(b.headline).toBe(
+      "Mansa Agro has the most at stake: K90000 in open admissions, with 2 insights.",
+    );
+    expect(b.detail).toBe(
+      "4 open insights on 2 families and across the business: 2 warnings, 1 opportunity, 1 for information. 3 new this week, 1 dismissed.",
+    );
+  });
+
+  it("in the organisation's words, one record and business-wide insights read right too", () => {
+    const one = [ins("c")];
+    const single = groupInsightsByAccount(one, accounts);
+    expect(
+      insightsBriefing(single.groups, single.across, weekSummary(one, 0, NOW), money, school)
+        .detail,
+    ).toMatch(/^1 open insight on 1 family: /);
+    const wide = [ins(null, "INFO")];
+    const { groups, across } = groupInsightsByAccount(wide, accounts);
+    expect(
+      insightsBriefing(groups, across, weekSummary(wide, 0, NOW), money, school).headline,
+    ).toBe("1 insight across the business, none on a single family.");
+  });
 });

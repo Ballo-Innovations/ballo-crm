@@ -40,6 +40,44 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Insights and the Sales dashboard keep the page's other choices when one form or filter is
+  used: showing the win rates for other dates kept the calibration dates and the severity
+  filter, and the other way round, the severity pills kept both cards' dates, and the funnel's
+  filters and figures kept the team picked. Before, each dropped everything but its own. A date
+  field also shows the date the page is showing after a link changes it, instead of the one
+  picked before.
+- Sales dashboard funnel: the sector filter filters by the organisation's own sectors. Only the
+  standard keys were accepted, so picking a sector an organisation added (or any of a school's,
+  church's or NGO's) showed every record and the filter jumped back to "Any sector". It now
+  offers the organisation's whole list in its order, archived ones marked as on the other list
+  filters, under the organisation's word ("Section" for a school, "Any section").
+- Accounts: lime is no longer a status. The engagement bar in the list and the engagement ring on
+  the cards stay ink whatever the score (they turned lime from 75), and an onboarding account's
+  lifecycle dot is an ink ring (live accounts keep the solid dot) instead of a lime dot, on the
+  list cards and the account page, in light and dark.
+- Contracts and Accounts: one lime element per card. The highlighted total's icon (Live annual
+  value, Total ARR) is ink, so the lime New button below it is the card's one strong element;
+  before, both were lime side by side.
+- Reports, Insights and the Sales dashboard speak the organisation's words. Report sources,
+  columns, the summary under a question, the examples and the CSV headers use its own nouns
+  ("Admissions", "Family"), and asking in those words ("enquiries by status", "admissions by
+  family") reads the right source and field. The Insights description, briefing and feed name
+  its records ("by the family it concerns", "in open admissions") and leave contracts out while
+  they are switched off, and the Sales key figures read "Enquiry to won, 11 of 120 admissions"
+  instead of "deals".
+- Lint runs clean again: the dashboards queries no longer import `accountReadFilter`, which
+  they stopped using.
+- Leads toolbar in two deliberate rows. The filters take the first row whole (search, Filters
+  and Everyone, Mine, Unassigned together, the count at its end) and the sort, List | Board,
+  Export, Call list, Import CSV and Add lead follow on the second, at the right. Before, at
+  1440 with the sidebar open the buttons sat beside the filters and squeezed them onto three
+  rows, and on the board "21 of 21" floated mid-toolbar. On a phone the board's jump pills (New,
+  Contacted, Qualified, Nurture) wrap instead of scrolling out of sight under Closed, which now
+  has its own line.
+- Invoices: the figures say what they count, "Owed on 1 sent invoice" and "Overdue on 3
+  invoices", instead of "Owed on 1 sent" and "Overdue on 3".
+- Platform console: an organisation on a trial reads "Trialling", in UK spelling like the rest
+  of the app, in its status pill, the status filter and the line above the table.
 - Pipeline (page review walk, 17 Dec 2026): the board keeps its height under the new Kit
   library tab. Main | Renewals starts the board's search row, with Export CSV (as an icon) and
   Board | List at its end, as on Accounts; the empty board and the error state still show the

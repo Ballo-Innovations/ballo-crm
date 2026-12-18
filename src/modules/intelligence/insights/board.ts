@@ -83,12 +83,32 @@ export function weekSummary(
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/**
+ * The organisation's words the Insights tab speaks in, in lower case (page review): the page
+ * builds them from its vocabulary (`insightWords`). Without them, the B2B words below.
+ */
+export type BoardWords = {
+  /** "account" and "accounts", or the organisation's ("family" and "families"). */
+  account: { one: string; many: string };
+  /** "deals", or the organisation's ("admissions"). */
+  deals: string;
+  /** What the rules look at: "deals, accounts, engagements and contracts". */
+  scope: string;
+};
+
+export const BOARD_WORDS: BoardWords = {
+  account: { one: "account", many: "accounts" },
+  deals: "deals",
+  scope: "deals, accounts, engagements and contracts",
+};
+
 /** The template sentence on the Brutus card: the account with most at stake, then the totals. */
 export function insightsBriefing<T>(
   groups: readonly AccountGroup<T>[],
   across: readonly T[],
   week: WeekSummary,
   money: (minor: number) => string,
+  words: BoardWords = BOARD_WORDS,
 ): { headline: string; detail: string } {
   const tail = `${week.newThisWeek} new this week, ${week.dismissedThisWeek} dismissed.`;
   if (week.total === 0) {
@@ -96,12 +116,12 @@ export function insightsBriefing<T>(
   }
   const top = groups[0];
   const headline = !top
-    ? `${count(across.length, "insight", "insights")} across the business, none on a single account.`
+    ? `${count(across.length, "insight", "insights")} across the business, none on a single ${words.account.one}.`
     : top.account.atStake > 0
-      ? `${top.account.name} has the most at stake: ${money(top.account.atStake)} in open deals, with ${count(top.items.length, "insight", "insights")}.`
+      ? `${top.account.name} has the most at stake: ${money(top.account.atStake)} in open ${words.deals}, with ${count(top.items.length, "insight", "insights")}.`
       : `${top.account.name} has the most flags: ${count(top.items.length, "insight", "insights")}.`;
   const where = [
-    groups.length ? `on ${count(groups.length, "account", "accounts")}` : "",
+    groups.length ? `on ${count(groups.length, words.account.one, words.account.many)}` : "",
     across.length ? "across the business" : "",
   ]
     .filter(Boolean)

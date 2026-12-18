@@ -12,10 +12,10 @@ import {
   stageLabels,
   stagesOfPipeline,
 } from "@/modules/pipeline/service";
+import { listSectorOptions } from "@/modules/sectors/queries";
 
 import { buildFunnel, drillDown } from "./service";
 import type { FunnelDeal, FunnelFilter, FunnelLead, FunnelView } from "./types";
-import { DEFAULT_SECTOR_KEYS } from "@/modules/sectors/types";
 
 /**
  * Whose records the funnel counts (E17-02): a rep their own, a manager who manages teams their
@@ -45,8 +45,9 @@ const pick = <T extends string>(values: readonly T[], raw: string | undefined): 
  * The funnel for deals opened and leads that came in between two dates, with the figures and,
  * when asked, the records behind one of them. Filters by owner (within the user's scope),
  * account sector and lead source; a deal's source is the channel of the lead it came from.
- * It follows one pipeline's deals under that pipeline's stages, the main one unless another is
- * picked (E22-05, page review).
+ * The sector is one of the organisation's own (archived ones too, as records may keep them),
+ * and the view carries that list for the filter (page review). It follows one pipeline's deals
+ * under that pipeline's stages, the main one unless another is picked (E22-05, page review).
  */
 export async function getFunnel(
   user: RbacUser,
@@ -57,7 +58,7 @@ export async function getFunnel(
   const db = tenantDb(user.organisationId);
   const range = winRateRange({ from: filter.from, to: filter.to }, now);
   const { scope, ownerIds } = funnelScope(user);
-  const pipelines = await getPipelines(db);
+  const [pipelines, sectors] = await Promise.all([getPipelines(db), listSectorOptions(db)]);
   const pipeline = pickPipeline(pipelines, filter.pipeline);
 
   const owners =
@@ -73,7 +74,10 @@ export async function getFunnel(
           .sort((a, b) => a.name.localeCompare(b.name));
   const ownerId =
     filter.ownerId && owners.some((o) => o.id === filter.ownerId) ? filter.ownerId : null;
-  const sector = pick([...DEFAULT_SECTOR_KEYS], filter.sector);
+  const sector = pick(
+    sectors.map((s) => s.key),
+    filter.sector,
+  );
   const source = pick(Object.values(LeadChannel), filter.source);
 
   const owned = ownerId ? { ownerId } : ownerIds ? { ownerId: { in: ownerIds } } : {};
@@ -147,6 +151,7 @@ export async function getFunnel(
     toIso: range.toIso,
     ownerId,
     sector,
+    sectors,
     source,
     owners,
     scope,

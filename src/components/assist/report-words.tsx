@@ -8,25 +8,43 @@ import { useState, useTransition } from "react";
 import { MessagesSquare, Sparkles, X } from "lucide-react";
 
 import { AiButton, InputViews } from "@/components/assist/input-views";
+import { useFeature, useVocabulary, useWord } from "@/components/industry/industry-provider";
 import { reportFromWordsAction } from "@/modules/assist/actions";
-import { fieldOf, filterValueLabel } from "@/modules/reports/service";
+import {
+  fieldLabel,
+  fieldOf,
+  filterValueLabel,
+  measureLabel,
+  sourceLabel,
+} from "@/modules/reports/service";
 import {
   FILTER_OP_LABEL,
-  MEASURE_LABEL,
-  SOURCE_LABEL,
   type ReportDefinition,
+  type ReportField,
   type ReportLabels,
 } from "@/modules/reports/types";
 
 const INPUT =
   "bg-soft focus:border-ink focus:bg-card h-[50px] min-w-0 flex-1 rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none";
 
-const EXAMPLES = [
-  "Total deal value by owner",
-  "How many qualified leads per month",
-  "Gold deals over 1m",
-  "Contracts by status",
-];
+/**
+ * Example requests in the organisation's words (page review): a school asks about enquiries
+ * and admissions. The contracts example makes way for one on engagements when contracts are off.
+ */
+function useExamples(): string[] {
+  const w = useWord();
+  const contractsOn = useFeature("contracts");
+  const deal = w("deal", { lower: true });
+  const deals = w("deal", { plural: true, lower: true });
+  return [
+    `Total ${deal} value by owner`,
+    `How many qualified ${w("lead", { plural: true, lower: true })} per month`,
+    `Gold ${deals} over 1m`,
+    contractsOn
+      ? `${w("contract", { plural: true })} by status`
+      : `${w("engagement", { plural: true })} by type`,
+  ];
+}
 
 function useWords(onBuilt: (d: ReportDefinition) => void) {
   const [pending, start] = useTransition();
@@ -65,6 +83,7 @@ function useWords(onBuilt: (d: ReportDefinition) => void) {
 function AskView({ onBuilt }: { onBuilt: (d: ReportDefinition) => void }) {
   const [text, setText] = useState("");
   const { ask, pending, problem } = useWords(onBuilt);
+  const examples = useExamples();
   return (
     <div className="flex flex-col gap-3">
       <form
@@ -76,7 +95,7 @@ function AskView({ onBuilt }: { onBuilt: (d: ReportDefinition) => void }) {
       >
         <input
           aria-label="Describe the report"
-          placeholder="What do you want to see? For example: total deal value by owner"
+          placeholder={`What do you want to see? For example: ${examples[0]!.toLowerCase()}`}
           value={text}
           onChange={(e) => setText(e.target.value)}
           className={INPUT}
@@ -86,7 +105,7 @@ function AskView({ onBuilt }: { onBuilt: (d: ReportDefinition) => void }) {
         </AiButton>
       </form>
       <div className="flex flex-wrap gap-1.5" aria-label="Examples">
-        {EXAMPLES.map((ex) => (
+        {examples.map((ex) => (
           <button
             key={ex}
             type="button"
@@ -201,7 +220,10 @@ export function ReportWords({
   );
 }
 
-/** What the report is, in words, with each filter removable. Values read as the cells do. */
+/**
+ * What the report is, in words, with each filter removable. Values read as the cells do, and the
+ * source and fields in the organisation's words ("Count of enquiries by section", page review).
+ */
 export function ReportSummary({
   def,
   onRemoveFilter,
@@ -212,30 +234,34 @@ export function ReportSummary({
   /** The organisation's names for stored keys, its stage names (page review). */
   labels?: ReportLabels;
 }) {
+  const v = useVocabulary();
+  const name = (f: ReportField) => fieldLabel(def.source, f, v);
+  const source = sourceLabel(def.source, v);
   const group = def.groupBy ? fieldOf(def.source, def.groupBy) : undefined;
   const measure = def.measure.field ? fieldOf(def.source, def.measure.field) : undefined;
   const what =
     def.measure.fn === "count" || !measure
-      ? `Count of ${SOURCE_LABEL[def.source].toLowerCase()}`
-      : `${MEASURE_LABEL[def.measure.fn]} of ${measure.label.toLowerCase()} on ${SOURCE_LABEL[def.source].toLowerCase()}`;
+      ? `Count of ${source.toLowerCase()}`
+      : `${measureLabel(def, v)} on ${source.toLowerCase()}`;
+  const columns = def.columns
+    .map((c) => {
+      const f = fieldOf(def.source, c);
+      return f ? name(f) : c;
+    })
+    .join(", ");
   return (
     <div className="flex flex-col gap-2" data-testid="report-summary">
       <p className="text-[14px]">
-        <span className="font-semibold">{group ? what : SOURCE_LABEL[def.source]}</span>
-        {group && ` by ${group.label.toLowerCase()}${group.kind === "date" ? " (month)" : ""}`}
+        <span className="font-semibold">{group ? what : source}</span>
+        {group && ` by ${name(group).toLowerCase()}${group.kind === "date" ? " (month)" : ""}`}
         {group && def.view !== "table" && `, as a ${def.view} chart`}
-        {!group && (
-          <span className="text-mute">
-            {" "}
-            · columns: {def.columns.map((c) => fieldOf(def.source, c)?.label ?? c).join(", ")}
-          </span>
-        )}
+        {!group && <span className="text-mute"> · columns: {columns}</span>}
       </p>
       {def.filters.length > 0 ? (
         <ul className="flex flex-wrap gap-1.5" aria-label="Filters">
           {def.filters.map((f, i) => {
             const field = fieldOf(def.source, f.field);
-            const label = `${field?.label ?? f.field} ${FILTER_OP_LABEL[f.op]} ${filterValueLabel(field, f.value, labels)}`;
+            const label = `${field ? name(field) : f.field} ${FILTER_OP_LABEL[f.op]} ${filterValueLabel(field, f.value, labels)}`;
             return (
               <li
                 key={i}
