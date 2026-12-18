@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  RENEWAL_ALERT_RULES,
   blocksToMarkdown,
+  bucketTotals,
   daysUntil,
   decodeSignaturePng,
   displayValues,
@@ -9,20 +11,36 @@ import {
   fieldDef,
   fieldUseCounts,
   fillTemplate,
+  filterRenewals,
+  holdsRenewal,
   isoDate,
   markdownBlocks,
+  nextReminder,
+  onRenewalsPage,
   parseIsoDate,
   parseAmount,
   prefillValues,
   renderContract,
+  renewalAlert,
+  renewalBucket,
   renewalMark,
+  renewalProgress,
+  renewalStage,
   renewalsDue,
+  shortTitle,
+  signedCount,
+  signerToRemind,
+  sortCases,
+  sortRenewals,
   splitFields,
+  stageTotals,
   statusAfterSigning,
   stepIndex,
   storageKeys,
   templateSummary,
+  termMonths,
   termProgress,
+  termText,
   tokenState,
   unresolvedFields,
   validateMergeValues,
@@ -308,5 +326,225 @@ describe("the contract as a sheet (contract page, new contract, template studio)
     expect(termProgress(c, new Date("2026-12-01"))).toBe(0);
     expect(termProgress(c, new Date("2027-07-02T12:00:00Z"))).toBe(50);
     expect(termProgress(c, new Date("2028-02-01"))).toBe(100);
+  });
+});
+
+describe("the renewals page: stage, time left and who belongs on it (page review)", () => {
+  it("follows the renewal contract's status: a voided one is not started, a signed one stays signed", () => {
+    expect(renewalStage(null)).toBe("none");
+    expect(renewalStage(undefined)).toBe("none");
+    expect(renewalStage("VOIDED")).toBe("none");
+    expect(renewalStage("DRAFT")).toBe("draft");
+    expect(renewalStage("SENT")).toBe("out");
+    expect(renewalStage("PARTIALLY_SIGNED")).toBe("out");
+    for (const s of ["SIGNED", "ACTIVE", "EXPIRED", "TERMINATED"] as const) {
+      expect(renewalStage(s)).toBe("signed");
+    }
+  });
+
+  it("puts a contract under Lapsed once it has ended, else under its 30, 60 or 90 day mark", () => {
+    expect([-400, -1, 0, 30, 31, 60, 61, 90].map(renewalBucket)).toEqual([
+      "late",
+      "late",
+      "30",
+      "30",
+      "60",
+      "60",
+      "90",
+      "90",
+    ]);
+    expect(renewalBucket(91)).toBeNull();
+  });
+
+  it("keeps a lapsed contract until it is renewed, and drops one renewed in time once it ends", () => {
+    const on = (status: "SIGNED" | "ACTIVE" | "EXPIRED" | "TERMINATED" | "DRAFT", days: number, stage: "none" | "draft" | "out" | "signed") =>
+      onRenewalsPage({ status, days, stage });
+    expect(on("ACTIVE", 20, "none")).toBe(true);
+    expect(on("SIGNED", 90, "signed")).toBe(true);
+    expect(on("ACTIVE", 91, "none")).toBe(false);
+    expect(on("EXPIRED", -3, "none")).toBe(true);
+    expect(on("EXPIRED", -400, "draft")).toBe(true);
+    expect(on("EXPIRED", -1, "out")).toBe(true);
+    expect(on("EXPIRED", -1, "signed")).toBe(false);
+    expect(on("TERMINATED", 10, "none")).toBe(false);
+    expect(on("DRAFT", 10, "none")).toBe(false);
+  });
+
+  it("groups stages into not started, in progress and renewed for the list's filter", () => {
+    expect(renewalProgress("none")).toBe("start");
+    expect(renewalProgress("draft")).toBe("progress");
+    expect(renewalProgress("out")).toBe("progress");
+    expect(renewalProgress("signed")).toBe("done");
+  });
+
+  it("shows the most severe case first, then the oldest; high and critical hold a renewal", () => {
+    const cases = [
+      { id: "low", severity: "LOW" as const, openedAt: "2026-12-01T00:00:00Z" },
+      { id: "high-new", severity: "HIGH" as const, openedAt: "2026-12-10T00:00:00Z" },
+      { id: "crit", severity: "CRITICAL" as const, openedAt: "2026-12-12T00:00:00Z" },
+      { id: "high-old", severity: "HIGH" as const, openedAt: "2026-12-02T00:00:00Z" },
+    ];
+    expect(sortCases(cases).map((c) => c.id)).toEqual(["crit", "high-old", "high-new", "low"]);
+    expect(["CRITICAL", "HIGH", "MEDIUM", "LOW"].map((s) => holdsRenewal(s as "LOW"))).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it("drops the account name from the front of a title, never leaving it empty", () => {
+    expect(shortTitle("Kafue Mills - Managed WAN, 6 sites", "Kafue Mills")).toBe(
+      "Managed WAN, 6 sites",
+    );
+    expect(shortTitle("Master services agreement", "Kafue Mills")).toBe(
+      "Master services agreement",
+    );
+    expect(shortTitle("Kafue Mills - ", "Kafue Mills")).toBe("Kafue Mills - ");
+  });
+
+  it("sorts by end date, so lapsed ones lead, then by account name", () => {
+    const items = [
+      { id: "b", endDate: "2027-01-10T00:00:00Z", accountName: "Zed" },
+      { id: "lapsed", endDate: "2026-12-01T00:00:00Z", accountName: "Kafue" },
+      { id: "a", endDate: "2027-01-10T00:00:00Z", accountName: "Acme" },
+    ];
+    expect(sortRenewals(items).map((r) => r.id)).toEqual(["lapsed", "a", "b"]);
+  });
+});
+
+describe("the renewals page: filters, totals and the modal's message (page review)", () => {
+  const item = (
+    id: string,
+    over: Partial<{
+      title: string;
+      accountName: string;
+      days: number;
+      bucket: "late" | "30" | "60" | "90";
+      stage: "none" | "draft" | "out" | "signed";
+      owner: { id: string };
+      annualValue: number;
+    }> = {},
+  ) => ({
+    id,
+    title: `${id} - Managed WAN`,
+    accountName: id,
+    days: 20,
+    bucket: "30" as const,
+    stage: "none" as const,
+    owner: { id: "u1" },
+    annualValue: 100,
+    ...over,
+  });
+  const items = [
+    item("Kafue Mills", { days: -4, bucket: "late", annualValue: 500 }),
+    item("Chongwe Farms", { days: 12, stage: "draft", owner: { id: "u2" }, annualValue: 200 }),
+    item("Kitwe Motors", { days: 45, bucket: "60", stage: "out", annualValue: 300 }),
+    item("Mansa Health", { days: 80, bucket: "90", stage: "signed", annualValue: 400 }),
+    item("Ndola Grain", { days: 70, bucket: "90", owner: { id: "u2" }, annualValue: 50 }),
+  ];
+  const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+
+  it("searches every word in the account name and the title", () => {
+    expect(ids(filterRenewals(items, { q: "kafue" }))).toEqual(["Kafue Mills"]);
+    expect(ids(filterRenewals(items, { q: "managed  chongwe" }))).toEqual(["Chongwe Farms"]);
+    expect(filterRenewals(items, { q: "lusaka" })).toEqual([]);
+    expect(filterRenewals(items, {})).toHaveLength(5);
+  });
+
+  it("filters by owner, tile, progress and the board's Ends within", () => {
+    expect(ids(filterRenewals(items, { ownerId: "u2" }))).toEqual(["Chongwe Farms", "Ndola Grain"]);
+    expect(ids(filterRenewals(items, { bucket: "90" }))).toEqual(["Mansa Health", "Ndola Grain"]);
+    expect(ids(filterRenewals(items, { progress: "progress" }))).toEqual([
+      "Chongwe Farms",
+      "Kitwe Motors",
+    ]);
+    expect(ids(filterRenewals(items, { progress: "done" }))).toEqual(["Mansa Health"]);
+    expect(ids(filterRenewals(items, { within: 30 }))).toEqual(["Kafue Mills", "Chongwe Farms"]);
+    expect(ids(filterRenewals(items, { bucket: null, progress: null, within: null }))).toHaveLength(5);
+  });
+
+  it("totals each tile: how many, the value at stake and how many are not started", () => {
+    const t = bucketTotals(items);
+    expect(t.late).toEqual({ count: 1, value: 500, notStarted: 1 });
+    expect(t["30"]).toEqual({ count: 1, value: 200, notStarted: 0 });
+    expect(t["60"]).toEqual({ count: 1, value: 300, notStarted: 0 });
+    expect(t["90"]).toEqual({ count: 2, value: 450, notStarted: 1 });
+    expect(bucketTotals([]).late).toEqual({ count: 0, value: 0, notStarted: 0 });
+  });
+
+  it("totals each board column with its lapsed ones and those due within 30 days", () => {
+    const t = stageTotals(items);
+    expect(t.none).toEqual({ count: 2, value: 550, lapsed: 1, within30: 0 });
+    expect(t.draft).toEqual({ count: 1, value: 200, lapsed: 0, within30: 1 });
+    expect(t.out).toEqual({ count: 1, value: 300, lapsed: 0, within30: 0 });
+    expect(t.signed).toEqual({ count: 1, value: 400, lapsed: 0, within30: 0 });
+  });
+
+  it("leads the modal with the most pressing message", () => {
+    const high = [{ severity: "HIGH" as const }];
+    const low = [{ severity: "LOW" as const }];
+    type Cases = Parameters<typeof renewalAlert>[0]["cases"];
+    const alert = (
+      days: number,
+      stage: "none" | "draft" | "out" | "signed",
+      cases: Cases = low,
+    ) => renewalAlert({ days, stage, cases });
+    expect(alert(-2, "none", high)).toBe("lapsed");
+    expect(alert(-2, "out")).toBe("lapsed");
+    expect(alert(10, "none", high)).toBe("case");
+    expect(alert(10, "signed", high)).toBeNull();
+    expect(alert(10, "none")).toBe("start");
+    expect(alert(30, "draft")).toBe("send");
+    expect(alert(31, "draft")).toBeNull();
+    expect(alert(45, "none")).toBe("reminder");
+    expect(alert(45, "out")).toBeNull();
+    expect(RENEWAL_ALERT_RULES.map((r) => r.kind)).toEqual([
+      "lapsed",
+      "case",
+      "start",
+      "send",
+      "reminder",
+    ]);
+  });
+
+  it("says when the next reminder email goes: 60 days out, then 30, then none", () => {
+    const end = new Date("2027-03-01T00:00:00Z");
+    expect(nextReminder(75, end)).toEqual({ mark: 60, on: new Date("2026-12-31T00:00:00Z") });
+    expect(nextReminder(61, end)?.mark).toBe(60);
+    expect(nextReminder(60, end)).toEqual({ mark: 30, on: new Date("2027-01-30T00:00:00Z") });
+    expect(nextReminder(30, end)).toBeNull();
+    expect(nextReminder(-3, end)).toBeNull();
+  });
+
+  it("reminds the signer whose turn it is, when their link can go again", () => {
+    const s = (order: number, state: string, signedAt: string | null = null) => ({
+      id: `s${order}`,
+      order,
+      state,
+      signedAt,
+    });
+    expect(signerToRemind([s(2, "waiting"), s(1, "used", "2026-12-01")])).toBeNull();
+    expect(signerToRemind([s(2, "ready"), s(1, "used", "2026-12-01")])?.id).toBe("s2");
+    expect(signerToRemind([s(1, "expired"), s(2, "waiting")])?.id).toBe("s1");
+    expect(signerToRemind([s(1, "closed")])).toBeNull();
+    expect(signerToRemind([s(1, "used", "2026-12-01")])).toBeNull();
+    expect(signedCount([s(1, "used", "2026-12-01"), s(2, "ready")])).toBe(1);
+  });
+
+  it("gives a contract's length in months and words", () => {
+    const len = (start: string, end: string) =>
+      termMonths({ startDate: new Date(start), endDate: new Date(end) });
+    expect(len("2026-01-01T00:00:00Z", "2026-12-31T00:00:00Z")).toBe(12);
+    expect(len("2025-01-01T00:00:00Z", "2026-12-31T00:00:00Z")).toBe(24);
+    expect(len("2026-01-01T00:00:00Z", "2026-01-05T00:00:00Z")).toBe(1);
+    expect([1, 6, 12, 18, 24, 36].map(termText)).toEqual([
+      "1 month",
+      "6 months",
+      "1 year",
+      "18 months",
+      "2 years",
+      "3 years",
+    ]);
   });
 });

@@ -7,6 +7,7 @@ import { LeadStatus } from "@prisma/client";
 import { AppError } from "@/lib/errors";
 import { DEFAULT_CURRENCY, minorUnitDigits } from "@/lib/money";
 import type { AccountRow } from "@/modules/accounts/types";
+import { RENEWAL_STAGE_LABEL, type RenewalItem } from "@/modules/contracts/types";
 import {
   type BoardCard,
   LEAD_STATUS_LABEL,
@@ -186,6 +187,38 @@ export function accountsCsv(
       plainAmount(a.arr, currency),
       plainAmount(a.pipeline, currency),
       ...customCells(defs, a.customFields),
+    ]),
+  );
+}
+
+/** The renewals page as the filters leave it: one row per contract, lapsed ones with days below 0. */
+export function renewalsCsv(
+  rows: readonly Pick<
+    RenewalItem,
+    "accountName" | "title" | "endDate" | "days" | "stage" | "cases" | "owner" | "annualValue"
+  >[],
+  currency: string = DEFAULT_CURRENCY,
+): string {
+  return toCsv(
+    [
+      "Account",
+      "Contract",
+      "Ends",
+      "Days left",
+      "Renewal",
+      "Open cases",
+      "Owner",
+      `Annual value (${currency})`,
+    ],
+    rows.map((r) => [
+      r.accountName,
+      r.title,
+      r.endDate.slice(0, 10),
+      r.days,
+      RENEWAL_STAGE_LABEL[r.stage],
+      r.cases.length,
+      r.owner.name,
+      plainAmount(r.annualValue, currency),
     ]),
   );
 }

@@ -390,6 +390,41 @@ describe("renewals", () => {
     const id = await draft();
     expect((await err(renewContract(legal, id)))?.code).toBe("CONFLICT");
   });
+
+  it("keeps the renewal deal on the draft, so the renewals page can point to it", async () => {
+    const id = await signedContract(
+      new Date("2026-03-01T00:00:00Z"),
+      new Date("2027-02-28T00:00:00Z"),
+    );
+    const r = await renewContract(manager, id, { createDeal: true });
+    const c = await org.db.contract.findUniqueOrThrow({ where: { id: r.id } });
+    expect(c.opportunityId).toBe(r.dealId);
+    const plain = await renewContract(
+      legal,
+      await signedContract(new Date("2026-04-01T00:00:00Z"), new Date("2027-03-31T00:00:00Z")),
+    );
+    expect(plain.dealId).toBeNull();
+  });
+
+  it("a voided renewal lets the contract be renewed again, audited", async () => {
+    const id = await signedContract(
+      new Date("2026-05-01T00:00:00Z"),
+      new Date("2027-04-30T00:00:00Z"),
+    );
+    const first = await renewContract(legal, id);
+    await org.db.contract.update({ where: { id: first.id }, data: { status: "VOIDED" } });
+    const second = await renewContract(legal, id);
+    expect(second.id).not.toBe(first.id);
+    const old = await org.db.contract.findUniqueOrThrow({ where: { id: first.id } });
+    expect(old).toMatchObject({ status: "VOIDED", renewedFromId: null });
+    expect((await getContract(legal, id))?.renewal?.id).toBe(second.id);
+    const audit = await org.db.auditLog.findFirst({
+      where: { entity: "Contract", entityId: first.id, action: "UPDATE" },
+    });
+    expect(audit).not.toBeNull();
+    // One that is not voided still blocks a second renewal.
+    expect((await err(renewContract(legal, id)))?.code).toBe("CONFLICT");
+  });
 });
 
 describe("templates", () => {

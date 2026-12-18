@@ -69,6 +69,20 @@ Luangwa Networks, so sign-in lands there.
 
 ## Contracts (25): 15 ACTIVE, 5 SIGNED, 3 SENT, 2 DRAFT; 6 ending within 90 days.
 
+Renewals demo (`prisma/seed-renewals.ts`, added on every seed run when missing): on the first
+five active accounts by name, one contract in each state the renewals page shows, dated from
+the day the seed runs: lapsed 12 days ago with no renewal; 26 days left with a high case open
+and nothing started; 18 days left with a draft renewal; 41 days left with the renewal out for
+signature (the customer signed, Chanda Mwila has not); 77 days left and renewed. Three open
+support cases (high, low, pending medium) on those accounts, keyed `source "seed"` and
+`renewals-demo-1..3`. Signers use `@example.com` addresses.
+
+Key account plans (`prisma/seed-key-accounts.ts`, added on every seed run when missing): the
+first four Tier 1 and Tier 2 accounts by name get an account plan with objectives, strategy and
+a playbook dated from the day the seed runs: one with a task 5 days overdue and one due in 9
+days, one in progress with nothing overdue, one with every task done, and one with a task 2
+days overdue and one with no date. An account that already has a plan keeps it.
+
 ## Pre-generated: recommendations (top 3 per active account), insights (~40), AI narratives cached.
 
 The seed script itself cannot do this: it runs in the migrate image, which has no `src/`, so it
