@@ -70,6 +70,7 @@ const LOST = LOST_STAGE;
  * URL; moves show at once, then save.
  */
 export function PipelineBoard({
+  pipelines = null,
   params,
   result,
   userId,
@@ -90,6 +91,8 @@ export function PipelineBoard({
   fill = null,
   draftStages = null,
 }: {
+  /** Main | Renewals (the organisation's pipelines), at the start of the toolbar; null with one. */
+  pipelines?: React.ReactNode;
   params: BoardParams;
   result: BoardResult | "error";
   userId: string;
@@ -299,9 +302,12 @@ export function PipelineBoard({
 
   if (result === "error") {
     return (
-      <section className="bg-card rounded-card p-4 md:p-[26px]">
-        <ErrorState title="Couldn't load the pipeline" onRetry={() => router.refresh()} />
-      </section>
+      <>
+        {pipelines}
+        <section className="bg-card rounded-card p-4 md:p-[26px]">
+          <ErrorState title="Couldn't load the pipeline" onRetry={() => router.refresh()} />
+        </section>
+      </>
     );
   }
 
@@ -335,14 +341,17 @@ export function PipelineBoard({
           {announce}
         </p>
         {result.grandTotal === 0 ? (
-          <EmptyBoard
-            columns={emptyColumns(draftStages ?? stageConfig)}
-            deal={w("deal", { lower: true })}
-            lead={w("lead", { lower: true })}
-            leads={w("lead", { plural: true, lower: true })}
-            canCreate={canCreate}
-            onAdd={() => setOpen("new")}
-          />
+          <>
+            {pipelines}
+            <EmptyBoard
+              columns={emptyColumns(draftStages ?? stageConfig)}
+              deal={w("deal", { lower: true })}
+              lead={w("lead", { lower: true })}
+              leads={w("lead", { plural: true, lower: true })}
+              canCreate={canCreate}
+              onAdd={() => setOpen("new")}
+            />
+          </>
         ) : (
           <>
             <FilterBar
@@ -356,11 +365,12 @@ export function PipelineBoard({
               shown={shown}
               total={result.grandTotal}
               onClearAll={() => go({ q: "", owner: [], grade: [], sector: [] })}
-            />
-            <div className="flex items-center justify-end gap-2">
-              <ExportCsvButton entity="opportunities" query={boardToQuery(view)} />
+              compact
+              leading={pipelines ?? undefined}
+            >
+              <ExportCsvButton iconOnly entity="opportunities" query={boardToQuery(view)} />
               <LayoutSwitch value={layoutView} onChange={setLayout} />
-            </div>
+            </FilterBar>
             {shown === 0 && filtered ? (
               <div className="bg-card rounded-card p-4 md:p-[26px]">
                 <NoResults
