@@ -240,7 +240,9 @@ export function buildLeadDraft(
         (item.sector && sectors.some((s) => s.key === item.sector && !s.archived)
           ? item.sector
           : null) ?? guessSector(`${company} ${item.message ?? ""}`, sectors),
-      notes: intakeNote(item.channel, item.message, now, timeZone),
+      notes: item.note?.trim()
+        ? appendNote(intakeNote(item.channel, item.message, now, timeZone), item.note.trim())
+        : intakeNote(item.channel, item.message, now, timeZone),
     },
   };
 }

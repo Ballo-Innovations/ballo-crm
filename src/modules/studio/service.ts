@@ -1,110 +1,20 @@
 /**
- * Content studio (front end only): pure helpers for SMS length, merge tags, the email block
- * model and its HTML, and the offline content plan. Nothing here touches the database.
+ * Content studio: the content plan (the messages for a goal, spread over some days), the brand
+ * kit as words for Brutus, calendar files, and the email block model the Templates designer
+ * uses. Pure functions: nothing here touches the database.
  */
 
-export const SMS_SINGLE = 160;
-export const SMS_PART = 153;
+import { TemplateChannel } from "@prisma/client";
 
-/** How many SMS a message is sent as: one up to 160 characters, then 153-character parts. */
-export function smsParts(text: string): number {
-  const n = [...text].length;
-  if (n === 0) return 0;
-  return n <= SMS_SINGLE ? 1 : Math.ceil(n / SMS_PART);
-}
-
-/** The message split the way the network splits it. */
-export function smsChunks(text: string): string[] {
-  const chars = [...text];
-  if (chars.length <= SMS_SINGLE) return chars.length ? [text] : [];
-  const out: string[] = [];
-  for (let i = 0; i < chars.length; i += SMS_PART) out.push(chars.slice(i, i + SMS_PART).join(""));
-  return out;
-}
-
-export type TokenGroup = "Contact" | "Location" | "Details";
-export type Token = { key: string; label: string; group: TokenGroup; fallback: string };
-
-export const TOKENS: Token[] = [
-  { key: "name", label: "First name", group: "Contact", fallback: "there" },
-  { key: "lastName", label: "Last name", group: "Contact", fallback: "" },
-  { key: "email", label: "Email", group: "Contact", fallback: "" },
-  { key: "phone", label: "Phone", group: "Contact", fallback: "" },
-  { key: "company", label: "Company", group: "Contact", fallback: "your team" },
-  { key: "city", label: "City", group: "Location", fallback: "your area" },
-  { key: "province", label: "Province", group: "Location", fallback: "your province" },
-  { key: "country", label: "Country", group: "Location", fallback: "Zambia" },
-  { key: "source", label: "Source", group: "Details", fallback: "" },
-  { key: "unsubscribeUrl", label: "Unsubscribe link", group: "Details", fallback: "" },
-];
-
-export const SAMPLE_CONTACT: Record<string, string> = {
-  name: "Chipo",
-  lastName: "Banda",
-  email: "chipo@mbuzipay.co.zm",
-  phone: "+260 97 000 0201",
-  company: "Mbuzi Pay",
-  city: "Lusaka",
-  province: "Lusaka",
-  country: "Zambia",
-  source: "Trade fair",
-  unsubscribeUrl: "https://bal.lo/u/x7",
-};
-
-// @key, @key|fallback or @key|"fallback with spaces"
-const TOKEN_RE = /(?<![\w.])@([a-zA-Z]\w*(?:\.\w+)*)(?:\|(?:"([^"]*)"|([^\s,.!?;:]+)))?/g;
-
-/** The tokens a message uses that the studio does not know. */
-export function unknownTokens(text: string): string[] {
-  const known = new Set(TOKENS.map((t) => t.key));
-  const found = new Set<string>();
-  for (const m of text.matchAll(TOKEN_RE)) {
-    const key = m[1]!;
-    if (!known.has(key)) found.add(key);
-  }
-  return [...found];
-}
-
-/** The message as one contact would read it. A missing value uses the fallback; unknown tokens stay. */
-export function renderTokens(text: string, contact: Record<string, string>): string {
-  const known = new Set(TOKENS.map((t) => t.key));
-  return text.replace(TOKEN_RE, (whole, key: string, quoted?: string, bare?: string) => {
-    if (!known.has(key)) return whole;
-    const value = contact[key]?.trim();
-    if (value) return value;
-    const fallback = quoted ?? bare;
-    return fallback ?? TOKENS.find((t) => t.key === key)?.fallback ?? "";
-  });
-}
-
-/** A WhatsApp template name the way Meta wants it: lower case, digits and underscores. */
-export function waName(raw: string): string {
-  return raw
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 60);
-}
-
-/** The {{n}} placeholders in a WhatsApp body, in order, each once. */
-export function waVariables(body: string): number[] {
-  const nums = [...body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1]));
-  return [...new Set(nums)].sort((a, b) => a - b);
-}
-
-/** Meta's checks before a body may be submitted. Empty list = ready. */
-export function waProblems(name: string, body: string): string[] {
-  const out: string[] = [];
-  if (!name) out.push("Give the template a name.");
-  if (!body.trim()) out.push("Write the message body.");
-  if (body.length > 1024) out.push("Keep the body under 1,024 characters.");
-  const vars = waVariables(body);
-  if (vars.some((n, i) => n !== i + 1))
-    out.push("Number the variables {{1}}, {{2}}, ... with no gaps.");
-  if (/^\s*\{\{\d+\}\}|\{\{\d+\}\}\s*$/.test(body))
-    out.push("Meta rejects a body that starts or ends with a variable.");
-  return out;
-}
+import {
+  BRAND_TONES,
+  EMPTY_BRAND_KIT,
+  PLAN_MAX_ITEMS,
+  brandKitSchema,
+  type BrandKit,
+  type PlanRow,
+  type PlanSnapshot,
+} from "./types";
 
 // ---------- Email blocks ----------
 
@@ -174,7 +84,7 @@ export function newBlock(type: BlockType): Block {
   const id = newId();
   switch (type) {
     case "heading":
-      return { id, type, text: "Hello @name", level: 1, align: "left" };
+      return { id, type, text: "Hello {{contact_first_name}}", level: 1, align: "left" };
     case "text":
       return { id, type, text: "Write something worth reading.", align: "left" };
     case "button":
@@ -233,84 +143,284 @@ export function blockHtml(b: Block, s: EmailStyle): string {
   }
 }
 
-/** The whole email as an HTML document, with merge tags filled for `contact` when given. */
-export function emailHtml(
-  blocks: Block[],
-  s: EmailStyle,
-  contact?: Record<string, string>,
-): string {
+/** The whole email as an HTML document (merge fields are filled in before, by the caller). */
+export function emailHtml(blocks: Block[], s: EmailStyle): string {
   const body = blocks.map((b) => blockHtml(b, s)).join("\n");
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:${s.backdrop};font-family:${FONTS[s.font]}"><table role="presentation" width="100%" style="background:${s.backdrop};padding:24px 12px"><tr><td align="center"><table role="presentation" width="100%" style="max-width:600px;background:${s.canvas};border-radius:16px;padding:32px 28px;text-align:left"><tr><td>${body}</td></tr></table></td></tr></table></body></html>`;
-  return contact ? renderTokens(html, contact) : html;
+  return html;
 }
 
 // ---------- Content plan ----------
 
-export type Channel = "sms" | "whatsapp" | "email";
-export type PlanItem = {
-  id: string;
-  date: string;
-  channel: Channel;
+/** One message of a plan before it is saved. */
+export type PlanDraftItem = {
+  position: number;
+  /** The day it goes, YYYY-MM-DD. */
+  sendOn: string;
+  channel: TemplateChannel;
   moment: string;
   rationale: string;
-  sample: string;
+  /** Emails only. */
+  subject: string;
+  body: string;
 };
 
-const MOMENTS = [
+export const MOMENTS = [
   ["Teaser", "Open the conversation before the main push so the offer is not a surprise."],
   ["Launch", "Say the offer plainly with one clear action."],
-  ["Social proof", "Show who already uses it; trust moves B2B buyers more than discounts."],
-  ["Reminder", "Short nudge to people who have not acted yet."],
+  ["Social proof", "Show who already uses it: trust moves buyers more than discounts."],
+  ["Reminder", "A short nudge to people who have not acted yet."],
   ["Last call", "Name the deadline. Urgency works best on the final touch."],
   ["Thank you", "Close the loop with people who acted, and ask for a referral."],
 ] as const;
 
-/** A plan for `goal`: `count` touches spread across the days, rotating the chosen channels. */
+/** The day `n` days after `day` (both YYYY-MM-DD), counted in UTC so no time zone moves it. */
+export function addDays(day: string, n: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Whole days from `from` to `to` (YYYY-MM-DD). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** A plan for `goal`: `count` messages spread across the days, rotating the chosen channels. */
 export function buildPlan(opts: {
   goal: string;
-  start: Date;
+  startsOn: string;
   days: number;
   count: number;
-  channels: Channel[];
-}): PlanItem[] {
-  const channels = opts.channels.length ? opts.channels : (["sms"] as Channel[]);
-  const count = Math.max(1, Math.min(20, Math.round(opts.count)));
+  channels: readonly TemplateChannel[];
+}): PlanDraftItem[] {
+  const channels = opts.channels.length ? opts.channels : [TemplateChannel.SMS];
+  const count = Math.max(1, Math.min(PLAN_MAX_ITEMS, Math.round(opts.count)));
   const step = count > 1 ? Math.max(0, opts.days - 1) / (count - 1) : 0;
   const goal = opts.goal.trim() || "our offer";
   return Array.from({ length: count }, (_, i) => {
     const [moment, rationale] =
       MOMENTS[Math.min(MOMENTS.length - 1, Math.floor((i / count) * MOMENTS.length))]!;
     const channel = channels[i % channels.length]!;
-    const date = new Date(opts.start.getTime() + Math.round(i * step) * 86_400_000);
     return {
-      id: `p${i}-${date.getTime()}`,
-      date: date.toISOString().slice(0, 10),
+      position: i,
+      sendOn: addDays(opts.startsOn, Math.round(i * step)),
       channel,
       moment,
       rationale,
-      sample: sampleFor(moment, channel, goal),
+      ...draftFor(moment, channel, goal),
     };
   });
 }
 
-function sampleFor(moment: string, channel: Channel, goal: string): string {
-  const short = channel !== "email";
+const FIRST = "{{contact_first_name}}";
+const COMPANY = "{{company}}";
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The first draft of one moment, with merge fields where a person's details go. */
+function draftFor(
+  moment: string,
+  channel: TemplateChannel,
+  goal: string,
+): { subject: string; body: string } {
+  const email = channel === TemplateChannel.EMAIL;
+  const short = (subject: string, body: string) => ({ subject: email ? subject : "", body });
   switch (moment) {
     case "Teaser":
-      return short
-        ? `Hi @name, something new is coming for @company next week: ${goal}. Watch this space.`
-        : `Hi @name,\n\nNext week we are launching ${goal}. We built it for teams like @company and wanted you to hear first.`;
+      return email
+        ? {
+            subject: `Something new is coming for ${COMPANY}`,
+            body: `Hi ${FIRST},\n\nNext week we are launching ${goal}. We built it for teams like ${COMPANY} and wanted you to hear first.`,
+          }
+        : short(
+            "",
+            `Hi ${FIRST}, something new is coming for ${COMPANY} next week: ${goal}. Watch this space.`,
+          );
     case "Launch":
-      return short
-        ? `@name, it's live: ${goal}. Reply YES and we'll call you today.`
-        : `Hi @name,\n\n${goal} is live today. Here is what it means for @company, and how to start in five minutes.`;
+      return email
+        ? {
+            subject: `${capital(goal)} is live`,
+            body: `Hi ${FIRST},\n\n${capital(goal)} is live today. Here is what it means for ${COMPANY}, and how to start in five minutes.`,
+          }
+        : short("", `${FIRST}, it's live: ${goal}. Reply YES and we'll call you today.`);
     case "Social proof":
-      return `@name, teams across @city already use ${goal}. Want to see how they set it up?`;
+      return short(
+        `How others use ${goal}`,
+        `${FIRST}, businesses near you already use ${goal}. Want to see how they set it up?`,
+      );
     case "Reminder":
-      return `Quick reminder @name: ${goal}. Still interested? Reply and we'll sort it.`;
+      return short(
+        "A quick reminder",
+        `Quick reminder ${FIRST}: ${goal}. Still interested? Reply and we'll sort it.`,
+      );
     case "Last call":
-      return `Last day @name: ${goal} closes tonight. Reply now to keep your place.`;
+      return short(
+        `Last day: ${goal}`,
+        `Last day ${FIRST}: ${goal} closes tonight. Reply now to keep your place.`,
+      );
     default:
-      return `Thank you @name for joining ${goal}. Know someone who should too? Forward this.`;
+      return short(
+        "Thank you",
+        `Thank you ${FIRST} for joining ${goal}. Know someone who should too? Forward this.`,
+      );
   }
+}
+
+/** A plan as Undo of its delete sends it back: the same ids, its template links. */
+export function snapshotOf(plan: PlanRow): PlanSnapshot {
+  return {
+    id: plan.id,
+    goal: plan.goal,
+    startsOn: plan.startsOn,
+    days: plan.days,
+    channels: plan.channels,
+    items: plan.items.map((i) => ({
+      id: i.id,
+      sendOn: i.sendOn,
+      channel: i.channel,
+      moment: i.moment,
+      rationale: i.rationale,
+      subject: i.subject,
+      body: i.body,
+      templateId: i.template?.id ?? null,
+    })),
+  };
+}
+
+// ---------- Calendar ----------
+
+const icsText = (s: string) =>
+  s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+
+/** RFC 5545 keeps lines to 75 octets; longer ones go on as lines that start with a space. */
+function fold(line: string): string {
+  const bytes = new TextEncoder();
+  if (bytes.encode(line).length <= 75) return line;
+  const out: string[] = [];
+  let part = "";
+  for (const ch of line) {
+    const limit = out.length ? 74 : 75;
+    if (bytes.encode(part + ch).length > limit) {
+      out.push(part);
+      part = ch;
+    } else part += ch;
+  }
+  out.push(part);
+  return out.join("\r\n ");
+}
+
+const stampOf = (at: Date) =>
+  at
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}/, "");
+
+/**
+ * A calendar file with one all-day reminder per message: the day it goes, what to send and the
+ * draft in words. Opens in Google Calendar, Outlook and a phone's calendar alike.
+ */
+export function planIcs(
+  goal: string,
+  items: readonly {
+    id: string;
+    sendOn: string;
+    channelLabel: string;
+    moment: string;
+    subject: string;
+    text: string;
+  }[],
+  now: Date,
+): string {
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//BalloCRM//Content plan//EN",
+    "CALSCALE:GREGORIAN",
+  ];
+  for (const item of items) {
+    const description = item.subject ? `Subject: ${item.subject}\n\n${item.text}` : item.text;
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${item.id}@ballocrm`,
+      `DTSTAMP:${stampOf(now)}`,
+      `DTSTART;VALUE=DATE:${item.sendOn.replace(/-/g, "")}`,
+      `DTEND;VALUE=DATE:${addDays(item.sendOn, 1).replace(/-/g, "")}`,
+      `SUMMARY:${icsText(`Send the ${item.moment.toLowerCase()} ${item.channelLabel} for ${goal}`)}`,
+      `DESCRIPTION:${icsText(description)}`,
+      "END:VEVENT",
+    );
+  }
+  lines.push("END:VCALENDAR");
+  return `${lines.map(fold).join("\r\n")}\r\n`;
+}
+
+// ---------- Brand kit ----------
+
+/** A stored kit read back; anything that no longer parses gives the empty kit. */
+export function readBrandKit(raw: unknown): BrandKit {
+  if (raw === null || raw === undefined) return EMPTY_BRAND_KIT;
+  const parsed = brandKitSchema.safeParse(raw);
+  return parsed.success ? parsed.data : EMPTY_BRAND_KIT;
+}
+
+/** How much of the profile is filled in, 0 to 100, for the meter on the kit. */
+export function kitFilled(kit: BrandKit): number {
+  const parts = [
+    kit.tagline,
+    kit.value,
+    kit.tones.join(""),
+    kit.customers,
+    kit.headingFont,
+    kit.bodyFont,
+    kit.avoidWords.join(""),
+  ];
+  return Math.round((parts.filter((p) => p.trim()).length / parts.length) * 100);
+}
+
+/** The tones as the kit keeps them: the known ones, in the kit's order, each once. */
+export function tonesOf(text: string): BrandKit["tones"] {
+  const said = new Set(text.split(",").map((t) => t.trim().toLowerCase()));
+  return BRAND_TONES.filter((t) => said.has(t.toLowerCase()));
+}
+
+/** A list with `item` put back at `at` (or first), without a copy of it. */
+export function putAt<T extends { id: string }>(list: readonly T[], item: T, at?: number): T[] {
+  const rest = list.filter((x) => x.id !== item.id);
+  const i = Math.max(0, Math.min(rest.length, at ?? 0));
+  return [...rest.slice(0, i), item, ...rest.slice(i)];
+}
+
+/** The two halves of the kit Brutus gets with a draft: facts it may use, and what to avoid. */
+export type BrandForDraft = { facts: string[]; avoid: string[] };
+
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}...` : s);
+
+/**
+ * The kit as short lines for a Brutus draft: only what was filled in. Products and messages
+ * that worked are facts the draft may use; banned words and messages to avoid only steer it.
+ */
+export function brandForDraft(kit: BrandKit): BrandForDraft {
+  const facts: string[] = [];
+  if (kit.tagline) facts.push(`Tagline: ${kit.tagline}`);
+  if (kit.value) facts.push(`What we offer: ${clip(kit.value, 300)}`);
+  if (kit.customers) facts.push(`Who we serve: ${kit.customers}`);
+  if (kit.tones.length) facts.push(`Tone of voice: ${kit.tones.join(", ")}`);
+  for (const p of kit.products.slice(0, 8))
+    facts.push(
+      `Product: ${p.name}${p.price ? `, ${p.price}` : ""}${p.description ? `. ${clip(p.description, 160)}` : ""}`,
+    );
+  for (const g of kit.good.slice(0, 3))
+    facts.push(`A message that worked: ${clip(g.text, 300)}${g.why ? ` (${g.why})` : ""}`);
+  const avoid: string[] = [];
+  if (kit.avoidWords.length) avoid.push(`Never use these words: ${kit.avoidWords.join(", ")}`);
+  for (const b of kit.bad.slice(0, 3))
+    avoid.push(`Do not write like this: ${clip(b.text, 300)}${b.why ? ` (${b.why})` : ""}`);
+  return { facts, avoid };
+}
+
+/** A short, stable fingerprint of the kit's draft lines, so a changed kit asks Brutus again. */
+export function brandKey(b: BrandForDraft): string {
+  const text = [...b.facts, ...b.avoid].join("\n");
+  if (!text) return "";
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
 }

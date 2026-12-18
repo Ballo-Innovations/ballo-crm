@@ -11,6 +11,8 @@
  * Safe to run again: without `--reset` it updates v0 in place and adds the demo only once; with
  * `--reset` it wipes every table first. Either way the result is the same.
  */
+import { randomBytes } from "node:crypto";
+
 import {
   CampaignStatus,
   LeadChannel,
@@ -18,13 +20,16 @@ import {
   LeadStatus,
   Prisma,
   PrismaClient,
+  Tier,
   type Grade,
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 import { GRADE_THRESHOLDS } from "../src/modules/intelligence/service";
 import { LOST_STAGE, WON_STAGE } from "../src/modules/pipeline/types";
-import { STARTER_TEMPLATES } from "../src/modules/templates/service";
+import { addDays, buildPlan } from "../src/modules/studio/service";
+import { EMPTY_BRAND_KIT, type BrandKit } from "../src/modules/studio/types";
+import { STARTER_TEMPLATES, templateKey } from "../src/modules/templates/service";
 
 import { buildDemoCampaigns, type SeedCampaign, type SeedSend } from "./seed-campaigns";
 import { buildDemo, demoStageHistory, demoSubscriptionStart, SEED_TODAY } from "./seed-demo";
@@ -44,10 +49,13 @@ import {
   seedRecommendationRules,
   seedsDemoPlatformAdmin,
   seedSheets,
+  seedTasks,
   seedTeams,
   seedUsers,
 } from "./seed-data";
 import { LEAD_SOURCE_SEED } from "./seed-lead-sources";
+import { keyAccountPlansDemo } from "./seed-key-accounts";
+import { renewalsDemoPlan } from "./seed-renewals";
 
 /** The demo organisation (ADR-005). A fixed id, so every run and every environment agree. */
 const DEMO_ORG = {
@@ -57,6 +65,49 @@ const DEMO_ORG = {
   industry:
     "Connectivity, data-centre and cloud services for banks, mines, government and large companies.",
 };
+/** The demo's brand kit (Content studio): fictional words for Luangwa Networks. */
+const DEMO_BRAND_KIT: BrandKit = {
+  ...EMPTY_BRAND_KIT,
+  tagline: "Business internet that stays up",
+  value:
+    "Fibre, data centre space and cloud for Zambian businesses, with local engineers on call day and night.",
+  tones: ["Friendly", "Professional", "Direct"],
+  avoidWords: ["cheap", "guaranteed", "unlimited"],
+  customers: "Banks, mines, schools and growing businesses in Lusaka and the Copperbelt",
+  headingFont: "Urbanist",
+  bodyFont: "Inter",
+  products: [
+    {
+      id: "demo-fibre",
+      name: "Dedicated Fibre Internet",
+      description: "A line of your own, the same speed up and down.",
+      price: "",
+      link: "",
+    },
+    {
+      id: "demo-colo",
+      name: "Colocation (rack)",
+      description: "Rack space in our Lusaka data centre, with power and cooling looked after.",
+      price: "",
+      link: "",
+    },
+  ],
+  good: [
+    {
+      id: "demo-good",
+      text: "Hi {{contact_first_name}}, your branch could be on fibre by month end. Reply YES and we will book a site survey.",
+      why: "Short, one clear next step",
+    },
+  ],
+  bad: [
+    {
+      id: "demo-bad",
+      text: "DON'T MISS OUT!!! Cheapest internet in town",
+      why: "Shouting, and cheapest undersells us",
+    },
+  ],
+};
+
 /** BalloCRM's own organisation: the "talk to sales" form writes its leads here (PLATFORM_ORG_SLUG). */
 const PLATFORM_ORG = { id: "org_ballo", name: "Ballo", slug: "ballo" };
 
@@ -252,12 +303,64 @@ async function main() {
     await db.objection.createMany({ data: playbook.objections });
   }
 
-  // Starter message templates (E14-04), three a channel; kept as they are if already there.
+  // Starter message templates (E14-04), three a channel; kept as they are if already there,
+  // under today's name or the one with the channel typed in ("SMS: first hello"). Names are
+  // unique per channel, so the seed no longer types the channel into them.
+  const keptTemplates = new Set(
+    (await db.messageTemplate.findMany({ where: ORG, select: { name: true, channel: true } })).map(
+      (t) => templateKey(t.channel, t.name),
+    ),
+  );
   for (const template of STARTER_TEMPLATES) {
+    if (keptTemplates.has(templateKey(template.channel, template.name))) continue;
     await db.messageTemplate.upsert({
-      where: { organisationId_name: { ...ORG, name: template.name } },
+      where: {
+        organisationId_channel_name: { ...ORG, channel: template.channel, name: template.name },
+      },
       update: {},
       create: template,
+    });
+  }
+
+  // Content studio: a brand kit and one content plan, so the studio is not empty in the demo.
+  // Added once: a kit or plans the team has since saved are left as they are.
+  const studio = await db.organisation.findUniqueOrThrow({
+    where: { id: DEMO_ORG.id },
+    select: { brandKit: true },
+  });
+  if (studio.brandKit === null) {
+    await db.organisation.update({
+      where: { id: DEMO_ORG.id },
+      data: { brandKit: DEMO_BRAND_KIT },
+    });
+  }
+  if (!(await db.contentPlan.count({ where: ORG }))) {
+    const plan = {
+      goal: "business fibre for market traders",
+      startsOn: addDays(SEED_TODAY.toISOString().slice(0, 10), 3),
+      days: 14,
+      count: 6,
+      channels: ["SMS", "WHATSAPP", "EMAIL"] as const,
+    };
+    await db.contentPlan.create({
+      data: {
+        goal: plan.goal,
+        startsOn: new Date(`${plan.startsOn}T00:00:00Z`),
+        days: plan.days,
+        channels: [...plan.channels],
+        createdById: users.get("admin@compass.zm") ?? null,
+        items: {
+          create: buildPlan({ ...plan, channels: [...plan.channels] }).map((i) => ({
+            position: i.position,
+            sendOn: new Date(`${i.sendOn}T00:00:00Z`),
+            channel: i.channel,
+            moment: i.moment,
+            rationale: i.rationale,
+            subject: i.subject,
+            body: i.body,
+          })),
+        },
+      },
     });
   }
 
@@ -324,10 +427,14 @@ async function main() {
   const started = Date.now();
   const summary = await seedDemo(users, prices);
   const leadCount = (await seedDemoLeads(users)) + (await seedReviewQueue(users));
+  const taskCount = await seedDemoTasks(users);
   const campaigns = await seedDemoCampaigns(users);
+  const renewals = await seedRenewalsDemo();
+  const plans = await seedKeyAccountPlansDemo();
   process.stdout.write(
     `Seeded ${users.size} users, ${products.length} products, ${summary}, ${leadCount} demo leads` +
-      `, ${campaigns} demo campaigns` +
+      `, ${taskCount} tasks, ${campaigns} demo campaigns, ${renewals} renewal demo contracts` +
+      `, ${plans} key account plans` +
       `${reset ? " (after reset)" : ""} in ${((Date.now() - started) / 1000).toFixed(1)}s.\n`,
   );
 }
@@ -589,6 +696,75 @@ async function seedReviewQueue(users: Map<string, string>): Promise<number> {
   return seedSuggestedLeads().length;
 }
 
+/**
+ * Demo tasks for the Tasks page (E14-02), due around the seed date on Lusaka's clock. Fixed ids:
+ * a rerun adds only the missing ones and leaves a task someone has since ticked off or moved as
+ * it is. A rep's task goes on one of their own records; the admin's and a manager's on any.
+ */
+async function seedDemoTasks(users: Map<string, string>): Promise<number> {
+  const [deals, leads, accounts] = await Promise.all([
+    db.opportunity.findMany({
+      where: { ...ORG, stage: { notIn: ["CLOSED_WON", "CLOSED_LOST"] } },
+      select: { id: true, ownerId: true },
+      orderBy: { name: "asc" },
+    }),
+    db.lead.findMany({
+      where: { ...ORG, status: { in: ["NEW", "CONTACTED", "QUALIFIED", "NURTURE"] } },
+      select: { id: true, ownerId: true },
+      orderBy: { company: "asc" },
+    }),
+    db.account.findMany({
+      where: ORG,
+      select: { id: true, ownerId: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+  const records = { deal: deals, lead: leads, account: accounts };
+  const roles = new Map(seedUsers().map((u) => [u.email, u.role]));
+  // Lusaka is two hours ahead of UTC all year.
+  const lusaka = (day: number, time: string) => {
+    const [h, m] = time.split(":").map(Number);
+    return new Date(SEED_TODAY.getTime() + day * 86_400_000 + (h! - 2) * 3_600_000 + m! * 60_000);
+  };
+  const now = new Date();
+  let added = 0;
+  for (const t of seedTasks()) {
+    const ownerId = users.get(t.ownerEmail);
+    if (!ownerId) throw new Error(`No seeded user ${t.ownerEmail}`);
+    const own = records[t.on].filter((r) => r.ownerId === ownerId);
+    const pool = own.length || roles.get(t.ownerEmail) === "REP" ? own : records[t.on];
+    const record = pool[t.pick % Math.max(pool.length, 1)];
+    if (!record) continue;
+    const dueAt = lusaka(t.day, t.time);
+    const id = `seed_task_${t.key}`;
+    await db.task.upsert({
+      where: { id },
+      update: {},
+      create: {
+        id,
+        kind: t.kind,
+        title: t.title,
+        note: t.note ?? null,
+        dueAt,
+        doneAt: t.done ? lusaka(t.done.day, t.done.time) : null,
+        // A reminder that has already gone off is not sent again.
+        dueNotifiedAt: dueAt < now ? now : null,
+        ownerId,
+        createdById: t.source ? null : ownerId,
+        source: t.source ?? "MANUAL",
+        createdAt: new Date(Math.min(dueAt.getTime(), now.getTime()) - 2 * 86_400_000),
+        ...(t.on === "deal"
+          ? { opportunityId: record.id }
+          : t.on === "lead"
+            ? { leadId: record.id }
+            : { accountId: record.id }),
+      },
+    });
+    added += 1;
+  }
+  return added;
+}
+
 /** Seed v1 (E10-01). Adds the demo once; a second run without --reset leaves it as it is. */
 async function seedDemo(users: Map<string, string>, prices: Map<string, number>): Promise<string> {
   const demo = buildDemo();
@@ -752,6 +928,149 @@ async function seedDemo(users: Map<string, string>, prices: Map<string, number>)
     `${accountId.size} accounts, ${demo.contacts.length} contacts, ${demo.opportunities.length} deals, ` +
     `${demo.events.length} events, ${demo.contracts.length} contracts, ${notifications} notifications`
   );
+}
+
+/**
+ * The key accounts page's demo (prisma/seed-key-accounts.ts): account plans on the first four
+ * Tier 1 and Tier 2 accounts by name, two with overdue tasks. Adds a plan only where the account
+ * has none, so a second run changes nothing and plans people wrote are kept.
+ */
+async function seedKeyAccountPlansDemo(): Promise<number> {
+  const accounts = await db.account.findMany({
+    where: { ...ORG, tier: { in: [Tier.TIER1, Tier.TIER2] } },
+    orderBy: { name: "asc" },
+    take: 4,
+    select: { id: true, name: true, accountPlan: { select: { id: true } } },
+  });
+  let added = 0;
+  for (const p of keyAccountPlansDemo(
+    accounts.map((a) => a.name),
+    SEED_TODAY,
+  )) {
+    const a = accounts.find((x) => x.name === p.account);
+    if (!a || a.accountPlan) continue;
+    await db.accountPlan.create({
+      data: {
+        ...ORG,
+        accountId: a.id,
+        objectives: p.objectives,
+        strategy: p.strategy,
+        playbook: p.playbook,
+      },
+    });
+    added += 1;
+  }
+  return added;
+}
+
+/**
+ * The renewals page's demo (prisma/seed-renewals.ts): a lapsed contract, renewals in draft, out
+ * for signature and signed, and open cases on renewing accounts. Runs on every seed and adds
+ * only what is missing (contracts by title, cases by their seed reference), so a demo made
+ * before it gets it too and a second run changes nothing.
+ */
+async function seedRenewalsDemo(): Promise<number> {
+  const accounts = await db.account.findMany({
+    where: { ...ORG, lifecycle: "ACTIVE" },
+    orderBy: { name: "asc" },
+    take: 5,
+    select: { id: true, name: true },
+  });
+  const template = await db.contractTemplate.findFirst({
+    where: { ...ORG, name: MSA_TEMPLATE },
+    select: { id: true },
+  });
+  if (!template || !accounts.length) return 0;
+  const accountId = new Map(accounts.map((a) => [a.name, a.id]));
+  const today = SEED_TODAY;
+  const ago = (days: number) => new Date(today.getTime() - days * 86_400_000);
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const plan = renewalsDemoPlan(
+    accounts.map((a) => a.name),
+    today,
+  );
+
+  let added = 0;
+  for (const c of plan.contracts) {
+    if (await db.contract.findFirst({ where: { ...ORG, title: c.title }, select: { id: true } })) {
+      continue;
+    }
+    const values = (start: Date, end: Date) => ({
+      accountName: c.account,
+      accountCity: "Lusaka",
+      services: c.title.slice(c.account.length + 3),
+      annualValue: String(c.annualValue / 100),
+      startDate: iso(start),
+      endDate: iso(end),
+      termMonths: "12",
+      paymentTerms: "30 days from invoice",
+      customerSignatory: c.signatory.name,
+      customerTitle: c.signatory.title,
+    });
+    const saved = await db.contract.create({
+      data: {
+        accountId: accountId.get(c.account)!,
+        templateId: template.id,
+        title: c.title,
+        status: c.status,
+        annualValue: c.annualValue,
+        startDate: c.startDate,
+        endDate: c.endDate,
+        renewalNotifiedMark: c.notifiedMark,
+        mergeData: values(c.startDate, c.endDate),
+      },
+      select: { id: true },
+    });
+    if (c.renewal) {
+      const r = c.renewal;
+      await db.contract.create({
+        data: {
+          accountId: accountId.get(c.account)!,
+          templateId: template.id,
+          renewedFromId: saved.id,
+          title: r.title,
+          status: r.status,
+          annualValue: c.annualValue,
+          startDate: r.startDate,
+          endDate: r.endDate,
+          createdAt: ago(r.madeDaysAgo),
+          mergeData: values(r.startDate, r.endDate),
+          signers: {
+            create: r.signers.map((s, i) => ({
+              name: s.name,
+              email: s.email,
+              order: i + 1,
+              token: randomBytes(24).toString("base64url"),
+              sentAt: ago(s.sentDaysAgo),
+              viewedAt: s.viewedDaysAgo === null ? null : ago(s.viewedDaysAgo),
+              signedAt: s.signedDaysAgo === null ? null : ago(s.signedDaysAgo),
+              expiresAt: new Date(today.getTime() + 14 * 86_400_000),
+            })),
+          },
+        },
+      });
+    }
+    added += 1;
+  }
+
+  for (const k of plan.cases) {
+    await db.supportCase.upsert({
+      where: {
+        organisationId_source_externalRef: { ...ORG, source: "seed", externalRef: k.ref },
+      },
+      update: {},
+      create: {
+        accountId: accountId.get(k.account)!,
+        subject: k.subject,
+        severity: k.severity,
+        status: k.status,
+        openedAt: ago(k.openedDaysAgo),
+        source: "seed",
+        externalRef: k.ref,
+      },
+    });
+  }
+  return added;
 }
 
 /** Bell notifications (the in-app feed): what other people did to the demo users' records. */

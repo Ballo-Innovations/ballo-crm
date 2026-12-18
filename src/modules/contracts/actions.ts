@@ -107,7 +107,7 @@ export async function renewContractAction(id: string, input: { createDeal?: bool
   return run(
     async (user) => {
       const r = await renewContract(user, String(id), input);
-      return { id: r.id, dealId: r.dealId };
+      return { id: r.id, dealId: r.dealId, title: r.title };
     },
     ["/contracts", "/contracts/renewals", "/pipeline"],
   );

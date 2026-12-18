@@ -58,6 +58,12 @@ export function DrawerActions({ children }: { children: React.ReactNode }) {
   );
 }
 
+const WIDTH = {
+  md: "md:max-w-[720px]",
+  lg: "md:max-w-[960px]",
+  xl: "md:max-w-[1080px]",
+} as const;
+
 /**
  * Detail modal per docs/03-design/01-design-system.md "Detail modal" (it replaced the docked
  * drawer): a centred card over a dimmed, blurred scrim. Esc, the scrim or ✕ closes; focus moves
@@ -73,6 +79,7 @@ export function DockedDrawer({
   tabs,
   footer,
   record = true,
+  size = "md",
   children,
 }: {
   open: boolean;
@@ -84,6 +91,8 @@ export function DockedDrawer({
   footer?: React.ReactNode;
   /** A record's detail (the default) gets "Ask Brutus about this record" on phones; a form does not. */
   record?: boolean;
+  /** md 720px (the default); lg 960px and xl 1080px for a preview or an editor beside one. */
+  size?: keyof typeof WIDTH;
   children: React.ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -145,7 +154,8 @@ export function DockedDrawer({
         tabIndex={-1}
         className={cn(
           "bg-card ease-ballo relative flex w-full flex-col overflow-hidden rounded-3xl shadow-[0_24px_80px_rgb(0_0_0/0.25)] transition-transform duration-200 outline-none",
-          "h-full max-md:max-h-[calc(100dvh-16px)] md:h-auto md:max-h-[min(86dvh,880px)] md:max-w-[720px]",
+          "h-full max-md:max-h-[calc(100dvh-16px)] md:h-auto md:max-h-[min(86dvh,880px)]",
+          WIDTH[size],
           open ? "scale-100" : "scale-[0.97]",
         )}
       >

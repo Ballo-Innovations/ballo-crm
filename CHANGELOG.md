@@ -78,6 +78,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   invoices", instead of "Owed on 1 sent" and "Overdue on 3".
 - Platform console: an organisation on a trial reads "Trialling", in UK spelling like the rest
   of the app, in its status pill, the status filter and the line above the table.
+- Pipeline (page review walk, 17 Dec 2026): the board keeps its height under the new Kit
+  library tab. Main | Renewals starts the board's search row, with Export CSV (as an icon) and
+  Board | List at its end, as on Accounts; the empty board and the error state still show the
+  switch. A battlecard named on no open deal reads "Not named on an open opportunity" (in the
+  organisation's word) instead of "In 0 opportunities now".
+
 - Campaigns (page review): six equal stat pills, an unexplained "Held back 2", tall cards, Stop
   with no question or undo, Disqualify as the only follow-up, and B2B words on every
   organisation. Follow-up calls and Disqualify leave out people who opted out.
@@ -166,6 +172,58 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   Pure helpers in `src/modules/campaigns/service.ts` with unit tests, for the list, the calendar
   and when a sending campaign's next messages go (daily limit and quiet hours).
 
+- The public enquiry page (`/enquiry?org=<slug>`) is page review option C, "WhatsApp or a call
+  back". WhatsApp comes first when the organisation has a connected number (a wa.me link with a
+  message ready to send), then "Call me back" (a phone number, a name and when suits: as soon as
+  we can, this afternoon or the next morning, in the organisation's opening hours) or "Email us".
+  A call request makes a lead with a phone and no email, its reply due by the call
+  (`Lead.slaDueAt`), and a CALL task for the lead's owner (else the longest-standing manager)
+  through the tasks module. From the confirmation the visitor can add a note for the caller,
+  change the number (the same lead and task are updated) or cancel the call with Undo, with a
+  signed seven-day token and no sign-in. The header shows the organisation, its mark and
+  "Replies within" its response time; the tab says "Get in touch with <organisation>"; a school
+  is asked for the grade (filed under its section) and nobody for a "work email". A suspended or
+  read-only organisation, or one that switched its website form off in Lead sources, shows a
+  closed page. Plain `/enquiry` is BalloCRM's own form in the same layout. The company field is
+  now optional. No schema change.
+
+- Templates as one tidy list (option A): grouped by channel, it fits the card at every width.
+  Each row reads the message in words, with its personal fields as chips in the organisation's
+  words ("First name", never `{{first_name}}`), where it is offered, its reply rate, the on/off
+  switch and, for WhatsApp, Meta's verdict. Search names and words; filter by channel, stage,
+  campaign and status; "Show them" lists what waits on you (approvals, Meta). Opening a template
+  shows it filled in for a real record ("Preview as"), its details and the sequences and
+  campaigns that use it; Edit opens the editor with a live preview beside it. The email block
+  designer, SMS and WhatsApp editors and Meta checks from Content studio are the editors now.
+  Undo after switching, deleting or adding. Template names are unique per channel, so the
+  channel is no longer typed into them (migration; seeded and starter names lose their
+  "SMS:", "WhatsApp:" and "Email:" prefix, existing rows keep theirs).
+
+- Content studio keeps the content plan and the brand kit, now saved on the server for the whole
+  team ("Saved in this browser only" is gone; its email, SMS and WhatsApp and Meta approval
+  sections moved into Templates, and old links to them open Templates). Plans are shared, write
+  their drafts with merge fields, can be planned again or deleted (with Undo) by their maker or
+  a manager, download as calendar reminders (.ics), and a message saves as a template of its
+  channel in one click. The brand kit (voice, colours, products, examples) is changed by admins,
+  managers and marketing, and Brutus drafts follow it. A one-time "Bring over what this browser
+  kept" saves what the old studio left in a browser. Migration: `Organisation.brandKit`,
+  `ContentPlan` and `ContentPlanItem` with row-level security.
+
+- The Tasks page as an agenda: one list grouped Overdue, Today, Tomorrow, This week, Later and
+  Done in the organisation's time zone, with today's progress, kind tabs, search and (for
+  managers and admins) a person filter. Each row names the record and the person, says when a
+  rule or a sequence added it, and calls, emails, messages on WhatsApp or joins the meeting in
+  one tap. Ticking a task off has Undo and asks for the record's next step; a row snoozes to
+  later today, tomorrow or next week, and Reschedule all moves every overdue task at once.
+  Delete has Undo too. A task opens in a detail with its record, the person and its history.
+- A week planner on the Tasks page (List | Week, `?layout=week`): Monday to Sunday with the
+  overdue tray above, drag a card to another day (it keeps its time) or move it from its menu,
+  "+ Add" on a day, last and next week, and one day at a time on a phone.
+- Add task on the Tasks page, with a record picker: search your leads, deals and accounts by
+  name or person, since every task belongs to exactly one record. Quick When choices (today
+  17:00, tomorrow, three days on, next Monday) in every task form.
+- Demo tasks for Luangwa Networks in the seed, so the Tasks page shows a real day.
+
 - Leads, respond first (page review of 16 Dec 2026, option A): the leads list is sorted so the
   lead owed a first reply comes first (past its reply-by time, then by reply-by time, then the
   rest newest first, closed ones last). A lead's reply-by time is its own (E13-18) or 24 hours
@@ -197,6 +255,37 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - Demo data: the demo organisation's leads have fit scores and grades (one in six left
   unscored), so the leads list's Fit column shows something before the lead engine scores
   leads itself (E13-30). A rerun only fills in leads that have no score yet.
+
+- Renewals page redesign (page review, 16 Dec 2026), with List and Board views behind the view
+  switch (`?layout=board`). List ("Due by when"): tiles for Lapsed, within 30 days, 31 to 60
+  and 61 to 90 days with the value at stake, which filter the list; rows grouped by when they
+  end, open cases with their severity, and Start renewal on every row with nothing started
+  (Undo deletes the draft; with a renewal deal it opens the deal instead). Board: Not started,
+  Draft, Out for signature and Signed, each with its count and value, Ends within 30, 60 or 90
+  days, and Send and Remind on the cards. A row or card opens the contract, its open cases and
+  the renewal draft in a modal (`?open=<id>`), with a link to the contract page; Send opens the
+  draft's send form (`/contracts/<id>?send=1`). Contracts that ended without a signed renewal
+  stay on the page as lapsed until they are renewed. Export CSV, the renewal campaign and the
+  reminder email wording sit in the page's menu. Replaces the unexplained 30/60 day "Mark"
+  column and the Renewal column that read Not started on every row.
+- A voided renewal no longer blocks starting a new one, and a renewal draft keeps the renewal
+  deal made with it.
+- Kit menus open as bottom sheets on phones (`KitMenu` in `src/components/shared/kit-menu.tsx`).
+- The demo seed adds a renewals demo when it is missing (`prisma/seed-renewals.ts`): a lapsed
+  contract, renewals in draft, out for signature and signed, and open cases on renewing accounts.
+- Key accounts redesign (page review, 16 Dec 2026, "Coverage list"): the Tier 1 and Tier 2
+  accounts in one list grouped by tier, with two new columns: Buying committee (the four roles
+  the score weighs on the biggest open deal, each segment as wide as its weight) and Account
+  plan (tasks done, the next due date, overdue tasks in red). Clicking either opens the account
+  in a modal on that tab; the row menu adds a person to the committee or opens the plan.
+  Ticking a plan task offers Undo. KPIs for key accounts, open pipeline, average coverage and
+  plans; tier tabs; Everyone or Mine; a Needs attention filter (no economic buyer, no plan or
+  overdue tasks) and a sort menu (`?who=me&needs=1&sort=coverage`). The committee campaign
+  chips moved into a "Message a role" menu in the header. Where buying committees are switched
+  off, the committee column, tab, sort and menu are hidden and a missing economic buyer is not
+  flagged.
+- The demo seed adds account plans to the first four key accounts when they have none
+  (`prisma/seed-key-accounts.ts`), two of them with overdue tasks.
 
 - One List | Board | Calendar | Week switch for every page that shows the same records more than
   one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on
@@ -381,6 +470,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   `?open=` kept, so old links and the command menu still work. The playbook no longer switches
   off with key accounts, Materials has one Add material button instead of two, the playbook
   list no longer runs off the side of the page, and the kit is reachable from the menu.
+
+- The Tasks page heading, browser tab, loading and error say "Everyone's tasks" when
+  everyone's are shown, and "My tasks" otherwise.
+- Task titles show as typed: a stray dash or bullet in front is dropped when a task is saved
+  and when it is shown, and the task form reads dates on the organisation's own clock.
 
 - Lime is no longer used for status or large areas (page review). The Closing and Stalled tags
   on the dashboard's people to contact are solid ink, the Gold count in the Sales dashboard's

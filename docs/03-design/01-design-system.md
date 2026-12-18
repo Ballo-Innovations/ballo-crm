@@ -660,8 +660,8 @@ Reference: option C in `page-review/enablement-options.html`.
 
 Reference: option C in `page-review/enquiry-options.html`.
 
-Each organisation's public form (`/enquiry?org=<slug>`) is a light card: the organisation's mark,
-its name and when it replies, then WhatsApp first (its connected number; left out when there is
+Each organisation's public form (`/enquiry?org=<slug>`) is a light card: the organisation's mark
+(its initials, until organisations can add a logo), its name and when it replies, then WhatsApp first (its connected number; left out when there is
 none), then Call me back (a phone number, a name and a time: it becomes a lead and a call task for
 the lead's owner) or Email us. After asking for a call the visitor can add a note for the caller,
 change the number or cancel the call (with Undo). The browser tab names the organisation, and the
@@ -669,6 +669,9 @@ words follow its pack.
 
 ### Polish from the same review
 
+- **Pipeline:** Main | Renewals starts the board's toolbar row, with the search, Filters (an
+  icon), Export CSV (an icon) and Board | List, as on Accounts, so the Kit library tab row costs
+  the board no height.
 - **Team dashboard:** columns that are empty for everyone are hidden, one "Set targets" prompt
   replaces "No target" on every row, and the most stale deals lead.
 - **Insights:** lime stays on the Open now icon, not the whole block; dates read "15 Dec 2025";

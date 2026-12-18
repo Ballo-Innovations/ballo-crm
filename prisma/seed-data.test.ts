@@ -20,6 +20,7 @@ import {
   seedSuggestedLeads,
   seedProducts,
   seedRecommendationRules,
+  seedTasks,
   seedTeams,
   seedUsers,
 } from "./seed-data";
@@ -307,5 +308,54 @@ describe("seed suggested leads (review queue)", () => {
 
   it("name no real organisation and never Infratel", () => {
     expect(JSON.stringify(suggested)).not.toMatch(/infratel/i);
+  });
+});
+
+describe("seed tasks (the Tasks page)", () => {
+  const tasks = seedTasks();
+  const admin = tasks.filter((t) => t.ownerEmail === "admin@compass.zm");
+
+  it("give the demo admin a full day: overdue, today, tomorrow, later and done", () => {
+    expect(admin.some((t) => !t.done && t.day < 0)).toBe(true);
+    expect(admin.filter((t) => !t.done && t.day === 0).length).toBeGreaterThanOrEqual(3);
+    expect(admin.some((t) => !t.done && t.day === 1)).toBe(true);
+    expect(admin.some((t) => !t.done && t.day >= 7)).toBe(true);
+    expect(admin.filter((t) => t.done).length).toBeGreaterThanOrEqual(2);
+    for (const t of tasks.filter((x) => x.done)) {
+      expect(t.done!.day).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it("give the team tasks too, so Everyone's tasks has people in it", () => {
+    expect(new Set(tasks.map((t) => t.ownerEmail)).size).toBeGreaterThanOrEqual(4);
+  });
+
+  it("are idempotent: unique keys, owned by demo users, short ids", () => {
+    const emails = new Set(seedUsers().map((u) => u.email));
+    expect(new Set(tasks.map((t) => t.key)).size).toBe(tasks.length);
+    for (const t of tasks) {
+      expect(emails.has(t.ownerEmail)).toBe(true);
+      expect(`seed_task_${t.key}`.length).toBeLessThanOrEqual(40);
+      expect(t.time).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
+    }
+  });
+
+  it("cover every kind, and tasks a rule and a sequence added", () => {
+    expect(new Set(tasks.map((t) => t.kind))).toEqual(
+      new Set(["CALL", "EMAIL", "MESSAGE", "MEETING", "TODO"]),
+    );
+    const byRule = tasks.filter((t) => t.source === "AUTOMATION");
+    expect(byRule.length).toBeGreaterThan(0);
+    // The automation engine starts its note with the rule's name; the page reads it from there.
+    for (const t of byRule) expect(t.note).toMatch(/^Added by the rule "[^"]+"\./);
+    expect(tasks.some((t) => t.source === "SEQUENCE")).toBe(true);
+  });
+
+  it("are written as people type them, and a meeting carries its video call link", () => {
+    for (const t of tasks) {
+      expect(t.title).toBe(t.title.trim());
+      expect(t.title).not.toMatch(/^[-*\u2022]/);
+    }
+    expect(tasks.some((t) => t.kind === "MEETING" && /https:\/\//.test(t.note ?? ""))).toBe(true);
   });
 });

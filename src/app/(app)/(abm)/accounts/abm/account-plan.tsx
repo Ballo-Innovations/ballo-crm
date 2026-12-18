@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Pencil, Plus, X } from "lucide-react";
+import { AlertTriangle, Pencil, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
@@ -10,7 +10,7 @@ import { KitCheckbox } from "@/components/shared/kit-checkbox";
 import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { saveAccountPlanAction, setPlaybookTaskDoneAction } from "@/modules/abm/actions";
-import { playbookProgress } from "@/modules/abm/service";
+import { planProgress } from "@/modules/abm/service";
 import {
   PLAN_TEXT_MAX,
   PLAYBOOK_MAX_TASKS,
@@ -29,16 +29,19 @@ const INPUT =
 type Errors = Record<string, string>;
 
 /**
- * The account plan in the ABM drawer (E3-04): objectives, strategy and the playbook checklist.
- * Ticking a task saves at once (optimistic, rolled back with a message if the save fails);
- * "Edit plan" opens the editor for the text and the task list.
+ * The account plan in the key account modal (E3-04): objectives, strategy and the playbook
+ * checklist. Ticking a task saves at once (optimistic, rolled back with a message if the save
+ * fails) and offers Undo; tasks past their due date show in red. "Edit plan" opens the editor
+ * for the text and the task list. `heading: false` leaves the title to the modal's tab.
  */
 export function AccountPlan({
   accountId,
   plan,
+  heading = true,
 }: {
   accountId: string;
   plan: AccountPlanView | null;
+  heading?: boolean;
 }) {
   const fmt = useFormat();
   const [editing, setEditing] = useState(false);
@@ -51,11 +54,22 @@ export function AccountPlan({
   }
 
   return (
-    <section aria-labelledby="abm-plan-h" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="abm-plan-h" className="text-[15px] font-semibold">
-          Account plan
-        </h3>
+    <section
+      aria-labelledby={heading ? "abm-plan-h" : undefined}
+      aria-label={heading ? undefined : "Account plan"}
+      className="flex flex-col gap-3"
+    >
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-2",
+          heading ? "justify-between" : "justify-end",
+        )}
+      >
+        {heading && (
+          <h3 id="abm-plan-h" className="text-[15px] font-semibold">
+            Account plan
+          </h3>
+        )}
         {!editing && (
           <div className="flex flex-wrap gap-2">
             {saved && (
@@ -131,17 +145,17 @@ function Checklist({
 }) {
   const router = useRouter();
   const fmt = useFormat();
+  const today = fmt.isoDate(new Date());
   // Ticks shown before the server confirms them, by task index.
   const [pending, setPending] = useState<Record<number, boolean>>({});
   const shown = playbook.map((t, i) => (i in pending ? { ...t, done: pending[i]! } : t));
-  const { done, total } = playbookProgress(shown);
+  const { done, total, overdue } = planProgress(shown, today);
+  const pct = total ? Math.round((done / total) * 100) : 0;
 
-  async function toggle(index: number) {
-    const t = shown[index];
-    if (!t || index in pending) return;
-    const next = !t.done;
+  /** Saves one tick; `undo` marks the call that reverses an earlier tick. */
+  async function setDone(index: number, task: string, next: boolean, undo = false) {
     setPending((p) => ({ ...p, [index]: next }));
-    const res = await setPlaybookTaskDoneAction(accountId, { index, task: t.task, done: next });
+    const res = await setPlaybookTaskDoneAction(accountId, { index, task, done: next });
     setPending((p) => {
       const rest = { ...p };
       delete rest[index];
@@ -149,6 +163,13 @@ function Checklist({
     });
     if (res.ok) {
       onSaved(res.data);
+      // The list's plan column counts the ticks too.
+      router.refresh();
+      if (undo) notify.success("Change undone");
+      else
+        notify.success(next ? `Done: ${task}` : `Not done: ${task}`, {
+          action: { label: "Undo", onClick: () => void setDone(index, task, !next, true) },
+        });
       return;
     }
     // Rolled back: the tick goes back to what was saved.
@@ -156,24 +177,46 @@ function Checklist({
       notify.error(res.error.message);
       router.refresh();
     } else {
-      notify.error(`"${t.task}" wasn't saved. ${res.error.message}`);
+      notify.error(`"${task}" wasn't saved. ${res.error.message}`);
     }
+  }
+
+  function toggle(index: number) {
+    const t = shown[index];
+    if (!t || index in pending) return;
+    void setDone(index, t.task, !t.done);
   }
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <p className="text-mute text-xs">Playbook</p>
         {total > 0 && (
           <p className="text-mute text-xs tabular-nums" aria-live="polite">
             {done} of {total} done
           </p>
         )}
+        {overdue > 0 && (
+          <p className="text-danger inline-flex items-center gap-1 text-xs font-semibold">
+            <AlertTriangle aria-hidden className="size-3.5" />
+            {overdue} overdue
+          </p>
+        )}
       </div>
+      {total > 0 && (
+        <span
+          role="img"
+          aria-label={`${pct}% of tasks done`}
+          className="bg-soft block h-1.5 overflow-hidden rounded-full"
+        >
+          <span className="bg-ink block h-full rounded-full" style={{ width: `${pct}%` }} />
+        </span>
+      )}
       {total ? (
         <ul aria-label="Playbook tasks" className="flex flex-col">
           {shown.map((t, i) => {
             const id = `${accountId}-task-${i}`;
+            const late = !t.done && !!t.dueDate && t.dueDate < today;
             return (
               <li key={`${i}-${t.task}`} className="flex items-start gap-3 py-1.5">
                 <span className="pt-0.5">
@@ -184,8 +227,13 @@ function Checklist({
                     {t.task}
                   </span>
                   {t.dueDate && (
-                    <span className="text-mute block text-xs">
-                      Due {fmt.day(t.dueDate, { year: true })}
+                    <span
+                      className={cn(
+                        "block text-xs",
+                        late ? "text-danger font-semibold" : "text-mute",
+                      )}
+                    >
+                      {late ? "Overdue," : "Due"} {fmt.day(t.dueDate, { year: true })}
                     </span>
                   )}
                 </label>

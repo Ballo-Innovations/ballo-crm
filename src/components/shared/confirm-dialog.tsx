@@ -19,6 +19,7 @@ export function ConfirmDialog({
   title,
   description,
   actionLabel,
+  cancelLabel = "Cancel",
   busyLabel,
   destructive,
   icon: Icon = destructive ? Trash2 : undefined,
@@ -34,6 +35,8 @@ export function ConfirmDialog({
   description: string;
   /** What the action does, e.g. "Delete" (never "OK"). */
   actionLabel: string;
+  /** What not doing it means, when "Cancel" would be unclear, e.g. "Keep the call". */
+  cancelLabel?: string;
   busyLabel?: string;
   destructive?: boolean;
   icon?: LucideIcon;
@@ -76,7 +79,7 @@ export function ConfirmDialog({
           {children}
           <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
             <AlertDialog.Cancel asChild disabled={busy}>
-              <AppButton variant="secondary">Cancel</AppButton>
+              <AppButton variant="secondary">{cancelLabel}</AppButton>
             </AlertDialog.Cancel>
             <AppButton
               variant={destructive ? "danger" : "primary"}

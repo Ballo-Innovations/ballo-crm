@@ -12,6 +12,7 @@ import {
   MAX_IMPORT_ROWS,
   opportunitiesCsv,
   parseCsv,
+  renewalsCsv,
   toCsv,
   validateLeadRows,
 } from "./service";
@@ -489,5 +490,67 @@ describe("custom field columns", () => {
     expect(rows[0]?.data?.customFields).toEqual({ region: "Lusaka", sites: 4 });
     expect(rows[1]?.errors).toEqual(["Region: Pick one of the Region choices."]);
     expect(rows[2]?.errors).toEqual(["Sites: Enter Sites."]);
+  });
+});
+
+describe("renewalsCsv (renewals page review)", () => {
+  it("writes one row per contract: the end date, days left (below 0 once lapsed), the stage and the value", () => {
+    const base = {
+      cases: [],
+      owner: { id: "u1", name: "Mutale Banda" },
+    };
+    const [header, lapsed, due] = parseCsv(
+      renewalsCsv([
+        {
+          ...base,
+          accountName: "Kafue Millers",
+          title: "Kafue Millers - Managed WAN",
+          endDate: "2026-12-06T00:00:00.000Z",
+          days: -10,
+          stage: "none",
+          annualValue: 48_000_000,
+        },
+        {
+          ...base,
+          accountName: "Ndola Grain",
+          title: "Ndola Grain - Fibre, 4 depots",
+          endDate: "2027-01-05T00:00:00.000Z",
+          days: 20,
+          stage: "out",
+          cases: [{ id: "k1", subject: "Slow line", severity: "HIGH", status: "OPEN", openedAt: "2026-12-01T00:00:00.000Z" }],
+          annualValue: 12_500_050,
+        },
+      ]),
+    );
+    expect(header).toEqual([
+      "Account",
+      "Contract",
+      "Ends",
+      "Days left",
+      "Renewal",
+      "Open cases",
+      "Owner",
+      "Annual value (ZMW)",
+    ]);
+    expect(lapsed).toEqual([
+      "Kafue Millers",
+      "Kafue Millers - Managed WAN",
+      "2026-12-06",
+      "-10",
+      "Not started",
+      "0",
+      "Mutale Banda",
+      "480000.00",
+    ]);
+    expect(due).toEqual([
+      "Ndola Grain",
+      "Ndola Grain - Fibre, 4 depots",
+      "2027-01-05",
+      "20",
+      "Out for signature",
+      "1",
+      "Mutale Banda",
+      "125000.50",
+    ]);
   });
 });

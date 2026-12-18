@@ -4,8 +4,8 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
 // (`service.test.ts`).
 
-import { CommitteeRole } from "@prisma/client";
-import type { SalesAssetKind, Stance, Tier } from "@prisma/client";
+import { CommitteeRole, Tier } from "@prisma/client";
+import type { SalesAssetKind, Stance } from "@prisma/client";
 
 import { CLOSED_STAGES, type StageKey } from "@/modules/pipeline/types";
 
@@ -16,10 +16,15 @@ import { KEY_COMMITTEE_ROLES } from "@/modules/pipeline/types";
 
 import {
   ABM_SORTS,
+  ATTENTION_REASONS,
   STRATEGIC_TIERS,
   type AbmParams,
   type AbmSortKey,
+  type AttentionReason,
+  type CommitteeCell,
   type CommitteeMemberView,
+  type KeyAccountSummary,
+  type PlanCell,
   type PlaybookTask,
   type SortDir,
   type StrategicRow,
@@ -47,6 +52,14 @@ export function openPipeline(opps: { amount: number; stage: StageKey }[]): numbe
   return opps.reduce((sum, o) => (CLOSED.has(o.stage) ? sum : sum + o.amount), 0);
 }
 
+export type RawStrategicDeal = {
+  id: string;
+  name: string;
+  amount: number;
+  stage: StageKey;
+  committee: { role: CommitteeRole }[];
+};
+
 export type RawStrategicAccount = {
   id: string;
   name: string;
@@ -55,12 +68,19 @@ export type RawStrategicAccount = {
   sectorOption: { name: string };
   tier: Tier;
   engagementScore: number;
+  ownerId: string;
   owner: { name: string };
   subscriptions: { annualValue: number; active: boolean }[];
-  opportunities: { amount: number; stage: StageKey }[];
+  opportunities: RawStrategicDeal[];
+  accountPlan: { playbook: unknown } | null;
 };
 
-export function toStrategicRow(a: RawStrategicAccount): StrategicRow {
+/** How a row is worked out: today in the organisation's zone, and its feature switches. */
+export type StrategicRowContext = { today: string; committeeOn: boolean };
+
+export function toStrategicRow(a: RawStrategicAccount, ctx: StrategicRowContext): StrategicRow {
+  const committee = committeeCell(a.opportunities);
+  const plan = a.accountPlan ? planProgress(parsePlaybook(a.accountPlan.playbook), ctx.today) : null;
   return {
     id: a.id,
     name: a.name,
@@ -68,22 +88,125 @@ export function toStrategicRow(a: RawStrategicAccount): StrategicRow {
     sector: a.sector,
     sectorName: a.sectorOption.name,
     tier: a.tier,
+    ownerId: a.ownerId,
     owner: a.owner.name,
     engagementScore: a.engagementScore,
     arr: annualRecurringRevenue(a.subscriptions),
     pipeline: openPipeline(a.opportunities),
+    openDeals: a.opportunities.filter((o) => !CLOSED.has(o.stage)).length,
+    committee,
+    plan,
+    attention: attentionReasons({ committee, plan }, ctx.committeeOn),
+  };
+}
+
+/** The biggest deal not yet won or lost (ties by name A to Z): the one the list measures. */
+export function mainDeal<T extends { name: string; amount: number; stage: StageKey }>(
+  deals: readonly T[],
+): T | null {
+  const open = deals.filter((d) => !CLOSED.has(d.stage));
+  return open.sort((a, b) => b.amount - a.amount || text(a.name, b.name))[0] ?? null;
+}
+
+/** The scoring roles nobody on the committee holds yet, heaviest first. */
+export function missingKeyRoles(members: readonly { role: CommitteeRole }[]): CommitteeRole[] {
+  const held = new Set(members.map((m) => m.role));
+  return KEY_COMMITTEE_ROLES.filter((r) => !held.has(r));
+}
+
+/** Coverage (0 to 100) and the missing roles on the biggest open deal; null with no open deal. */
+export function committeeCell(deals: readonly RawStrategicDeal[]): CommitteeCell | null {
+  const d = mainDeal(deals);
+  if (!d) return null;
+  return {
+    dealId: d.id,
+    dealName: d.name,
+    coverage: Math.round(committeeCoverage(d.committee) * 100),
+    missing: missingKeyRoles(d.committee),
   };
 }
 
 /**
- * The strategic rows matching the search and tier filter. Never lets a Tier 3 row through, even
- * if the caller passed one in. Every search word must appear in the name, city, sector or owner.
+ * Playbook progress for the list: done and total, the open tasks due before `today` (an ISO
+ * date in the organisation's zone), and the due date of the next open task (the earliest; open
+ * tasks with no date come after dated ones, so it is null only when no open task has a date).
  */
-export function filterStrategic(rows: StrategicRow[], params: Pick<AbmParams, "q" | "tier">) {
+export function planProgress(playbook: readonly PlaybookTask[], today: string): PlanCell {
+  const open = playbook.filter((t) => !t.done);
+  const dates = open.flatMap((t) => (t.dueDate ? [t.dueDate] : [])).sort();
+  return {
+    done: playbook.length - open.length,
+    total: playbook.length,
+    overdue: dates.filter((d) => d < today).length,
+    nextDue: dates[0] ?? null,
+  };
+}
+
+/** When each attention reason applies: a table, not scattered ifs. */
+const ATTENTION_RULES: Record<
+  AttentionReason,
+  (r: { committee: CommitteeCell | null; plan: PlanCell | null }, committeeOn: boolean) => boolean
+> = {
+  eb: (r, on) => on && !!r.committee?.missing.includes(CommitteeRole.ECONOMIC_BUYER),
+  plan: (r) => r.plan === null,
+  late: (r) => (r.plan?.overdue ?? 0) > 0,
+};
+
+/**
+ * Why a key account needs attention: no economic buyer on its biggest open deal (only when
+ * buying committees are switched on), no account plan, or overdue plan tasks.
+ */
+export function attentionReasons(
+  r: { committee: CommitteeCell | null; plan: PlanCell | null },
+  committeeOn: boolean,
+): AttentionReason[] {
+  return ATTENTION_REASONS.filter((k) => ATTENTION_RULES[k](r, committeeOn));
+}
+
+/** The KPIs over every key account the user may see. */
+export function keyAccountSummary(rows: readonly StrategicRow[]): KeyAccountSummary {
+  const sum = (f: (r: StrategicRow) => number) => rows.reduce((t, r) => t + f(r), 0);
+  const covered = rows.flatMap((r) => (r.committee ? [r.committee.coverage] : []));
+  return {
+    total: rows.length,
+    tier1: rows.filter((r) => r.tier === Tier.TIER1).length,
+    tier2: rows.filter((r) => r.tier === Tier.TIER2).length,
+    arr: sum((r) => r.arr),
+    pipeline: sum((r) => r.pipeline),
+    openDeals: sum((r) => r.openDeals),
+    avgCoverage: covered.length
+      ? Math.round(covered.reduce((t, c) => t + c, 0) / covered.length)
+      : null,
+    fullyMapped: covered.filter((c) => c === 100).length,
+    withDeals: covered.length,
+    plans: rows.filter((r) => r.plan).length,
+    overdue: rows.filter((r) => (r.plan?.overdue ?? 0) > 0).length,
+  };
+}
+
+/** Rows per tier, for the tier tabs. */
+export function countByTier(rows: readonly StrategicRow[]): Record<Tier, number> {
+  const out = Object.fromEntries(Object.values(Tier).map((t) => [t, 0])) as Record<Tier, number>;
+  for (const r of rows) out[r.tier] += 1;
+  return out;
+}
+
+/**
+ * The strategic rows matching the search and filters. Never lets a Tier 3 row through, even if
+ * the caller passed one in. Every search word must appear in the name, city, sector or owner.
+ * `who: "me"` keeps the rows `meId` owns; `needs` keeps the rows that need attention.
+ */
+export function filterStrategic(
+  rows: StrategicRow[],
+  params: Pick<AbmParams, "q" | "tier" | "who" | "needs">,
+  meId: string | null = null,
+) {
   const words = params.q.toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter((r) => {
     if (!isStrategicTier(r.tier)) return false;
     if (params.tier.length && !params.tier.includes(r.tier)) return false;
+    if (params.who === "me" && r.ownerId !== meId) return false;
+    if (params.needs && r.attention.length === 0) return false;
     const haystack = [r.name, r.city ?? "", r.sectorName, r.owner].join(" ").toLowerCase();
     return words.every((w) => haystack.includes(w));
   });
@@ -91,6 +214,11 @@ export function filterStrategic(rows: StrategicRow[], params: Pick<AbmParams, "q
 
 const text = (a: string, b: string) => a.localeCompare(b, "en", { sensitivity: "base" });
 const TIER_ORDER = new Map(TIERS.map((t, i) => [t, i]));
+
+/** Coverage for sorting: an account with no open deal sorts after every covered one. */
+const coverageRank = (r: StrategicRow) => r.committee?.coverage ?? 101;
+/** Plan progress for sorting: no plan first, then the share of tasks done. */
+const planRank = (r: StrategicRow) => (r.plan ? (r.plan.total ? r.plan.done / r.plan.total : 0) : -1);
 
 const COMPARE: Record<AbmSortKey, (a: StrategicRow, b: StrategicRow) => number> = {
   name: (a, b) => text(a.name, b.name),
@@ -100,6 +228,8 @@ const COMPARE: Record<AbmSortKey, (a: StrategicRow, b: StrategicRow) => number> 
   arr: (a, b) => a.arr - b.arr,
   pipeline: (a, b) => a.pipeline - b.pipeline,
   engagement: (a, b) => a.engagementScore - b.engagementScore,
+  coverage: (a, b) => coverageRank(a) - coverageRank(b),
+  plan: (a, b) => planRank(a) - planRank(b),
 };
 
 /** A sorted copy; ties break by name A to Z so the order is stable. */
@@ -125,6 +255,8 @@ export function parseAbmParams(raw: Raw): AbmParams {
     tier: STRATEGIC_TIERS.filter((t) => tiers.includes(t)),
     sort: known ? key : DEFAULT_SORT,
     dir: known ? (desc ? "desc" : "asc") : DEFAULT_DIR,
+    who: first(raw.who) === "me" ? "me" : undefined,
+    needs: first(raw.needs) === "1" ? true : undefined,
   };
 }
 
@@ -136,7 +268,14 @@ export function abmParamsToQuery(p: AbmParams): Record<string, string> {
   if (p.sort !== DEFAULT_SORT || p.dir !== DEFAULT_DIR) {
     out.sort = `${p.dir === "desc" ? "-" : ""}${p.sort}`;
   }
+  if (p.who === "me") out.who = "me";
+  if (p.needs) out.needs = "1";
   return out;
+}
+
+/** The way a sort starts: numbers highest first; coverage and plan least first; text A to Z. */
+export function naturalSortDir(key: AbmSortKey): SortDir {
+  return NUMERIC_SORTS.has(key) ? "desc" : "asc";
 }
 
 /** Clicking a column: flip it if it is the current sort, otherwise start it its natural way. */
@@ -145,7 +284,7 @@ export function toggleAbmSort(
   key: AbmSortKey,
 ): { sort: AbmSortKey; dir: SortDir } {
   if (current.sort === key) return { sort: key, dir: current.dir === "asc" ? "desc" : "asc" };
-  return { sort: key, dir: NUMERIC_SORTS.has(key) ? "desc" : "asc" };
+  return { sort: key, dir: naturalSortDir(key) };
 }
 
 // ---------- Account plan ----------

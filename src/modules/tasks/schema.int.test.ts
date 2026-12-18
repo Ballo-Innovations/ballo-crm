@@ -126,17 +126,25 @@ describe("the follow-up tables belong to one organisation", () => {
     expect((await counts(orgA)).every((n) => n > 0)).toBe(true);
     expect(await counts(orgB)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
-    // The same template name is free in another organisation, and taken in this one.
+    // The same template name is free in another organisation, and taken in this one on the
+    // same channel. Names are unique per channel, so another channel may use it.
     await orgB.db.messageTemplate.create({
       data: { name: `${TAG} Intro`, channel: "SMS", body: "Hi" },
     });
     expect(
       await failed(
         orgA.db.messageTemplate.create({
-          data: { name: `${TAG} Intro`, channel: "EMAIL", body: "Hi" },
+          data: { name: `${TAG} Intro`, channel: "SMS", body: "Hi" },
         }),
       ),
     ).toBe(true);
+    expect(
+      await failed(
+        orgA.db.messageTemplate.create({
+          data: { name: `${TAG} Intro`, channel: "EMAIL", subject: "Hi", body: "Hi" },
+        }),
+      ),
+    ).toBe(false);
     // A write that skips the tenant client has no organisation and fails.
     expect(
       await failed(
