@@ -1096,9 +1096,11 @@ function BattlecardsSection({
                     {c.name}
                   </button>
                   <p className="text-mute mt-0.5 text-[13px]">
-                    {c.active
-                      ? `In ${c.openDeals} ${c.openDeals === 1 ? w("deal", { lower: true }) : w("deal", { plural: true, lower: true })} now`
-                      : "Retired"}{" "}
+                    {!c.active
+                      ? "Retired"
+                      : c.openDeals
+                        ? `In ${c.openDeals} open ${c.openDeals === 1 ? w("deal", { lower: true }) : w("deal", { plural: true, lower: true })}`
+                        : `Not named on an open ${w("deal", { lower: true })}`}{" "}
                     · Updated {fmt.date(c.updatedAt, { year: true })}
                   </p>
                 </div>
