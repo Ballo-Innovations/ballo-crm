@@ -281,9 +281,9 @@ export function reportFromWords(
 
   // Columns: "show/add/with X", "remove/hide X" (table without a group).
   for (const f of fields) {
-    const name = `(?:${f.label.toLowerCase()}|${FIELD_ALIASES[f.key]?.source ?? f.key})`;
+    const pattern = `(?:${f.label.toLowerCase()}|${FIELD_ALIASES[f.key]?.source ?? f.key})`;
     if (
-      new RegExp(`\\b(remove|hide|drop|without)\\b[^.]*?${name}`, "i").test(t) &&
+      new RegExp(`\\b(remove|hide|drop|without)\\b[^.]*?${pattern}`, "i").test(t) &&
       def.columns.includes(f.key) &&
       def.columns.length > 1
     ) {
