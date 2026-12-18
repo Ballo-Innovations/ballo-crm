@@ -5,10 +5,14 @@ import Link from "next/link";
 import { FileText } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
+import { useVocabulary } from "@/components/industry/industry-provider";
 import { AppButton } from "@/components/shared/app-button";
 import { LoaderPill } from "@/components/shared/page-states";
 import { listComposerTemplatesAction, resolveTemplateAction } from "@/modules/templates/actions";
+import { mergeFieldLabels } from "@/modules/templates/service";
 import type { ResolvedTemplate, TemplateRow } from "@/modules/templates/types";
+
+import { FieldText } from "./field-text";
 
 type Channel = TemplateRow["channel"];
 type State = TemplateRow[] | "loading" | "error" | null;
@@ -29,6 +33,7 @@ export function TemplatePicker({
   subject: { type: "contact" | "lead" | "opportunity"; id: string };
   onInsert: (resolved: ResolvedTemplate) => void;
 }) {
+  const labels = mergeFieldLabels(useVocabulary());
   const [state, setState] = useState<State>(null);
   const [canManage, setCanManage] = useState(false);
   const [, startLoad] = useTransition();
@@ -118,7 +123,9 @@ export function TemplatePicker({
                       {t.name}
                       {pickedId === t.id ? " ..." : ""}
                     </span>
-                    <span className="text-mute line-clamp-2 text-xs">{t.body}</span>
+                    <span className="text-mute line-clamp-2 text-xs">
+                      <FieldText text={t.body} labels={labels} />
+                    </span>
                   </button>
                 </li>
               ))}

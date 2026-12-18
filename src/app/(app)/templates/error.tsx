@@ -11,8 +11,8 @@ export default function TemplatesError({ reset }: { error: Error; reset: () => v
       <SectionHeader />
       <section className="bg-card rounded-card p-4 md:p-[26px]">
         <ErrorState
-          title="The templates didn't load"
-          text="Something went wrong on our side. Try again in a moment."
+          title="We could not load the templates"
+          text="This is usually a dropped connection. Nothing you saved is lost."
           onRetry={reset}
         />
       </section>

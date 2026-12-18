@@ -4,8 +4,19 @@ import { TemplateChannel } from "@prisma/client";
 import { z } from "zod";
 
 import { STAGE_KEY_PATTERN, type StageKey } from "@/modules/pipeline/types";
+import { FONTS, type FontKey } from "@/modules/studio/service";
 
-import { unknownPlaceholders, type MergeFieldKey } from "./service";
+import {
+  EMAIL_BLOCK_TYPES,
+  designFromLegacy,
+  designText,
+  unknownPlaceholders,
+  type EmailBlockType,
+  type EmailDesign,
+  type MergeContext,
+  type MergeFieldKey,
+  type TemplateUse,
+} from "./service";
 
 export const TEMPLATE_CHANNELS = Object.values(TemplateChannel);
 export const CHANNEL_LABEL: Record<TemplateChannel, string> = {
@@ -16,6 +27,8 @@ export const CHANNEL_LABEL: Record<TemplateChannel, string> = {
 
 /** An SMS template fits three parts; email and WhatsApp bodies may be longer. */
 export const SMS_BODY_MAX = 480;
+/** Meta refuses a WhatsApp template body longer than this. */
+export const WHATSAPP_BODY_MAX = 1024;
 export const BODY_MAX = 4000;
 
 const blankToNull = (v: unknown) =>
@@ -34,25 +47,55 @@ function parseJson(v: unknown): unknown {
   }
 }
 
-export const DESIGN_BLOCK_TYPES = [
-  "heading",
-  "text",
-  "button",
-  "image",
-  "divider",
-  "signature",
-] as const;
-export type DesignBlockType = (typeof DESIGN_BLOCK_TYPES)[number];
-export const designBlockSchema = z.object({
-  type: z.enum(DESIGN_BLOCK_TYPES),
-  text: z.string().max(4000).optional(),
-  url: z.string().max(500).optional(),
+const HEX = /^#[0-9a-f]{6}$/i;
+const colour = z.string().regex(HEX, "Pick a colour.");
+const FONT_KEYS = Object.keys(FONTS) as [FontKey, ...FontKey[]];
+
+/**
+ * One block of a designed email. Colours are #rrggbb only and links are checked again when the
+ * HTML is written (src/modules/studio/service.ts blockHtml), so nothing stored can inject markup.
+ */
+export const emailBlockSchema = z.object({
+  id: z.string().min(1).max(40),
+  type: z.enum(EMAIL_BLOCK_TYPES as [EmailBlockType, ...EmailBlockType[]]),
+  text: z.string().max(2000).optional(),
+  href: z.string().max(500).optional(),
+  src: z.string().max(500).optional(),
+  align: z.enum(["left", "center", "right"]).optional(),
+  level: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+  height: z.number().int().min(8).max(96).optional(),
+  color: colour.optional(),
+  left: z.string().max(2000).optional(),
+  right: z.string().max(2000).optional(),
 });
-export type DesignBlock = z.infer<typeof designBlockSchema>;
+
+export const emailStyleSchema = z.object({
+  backdrop: colour,
+  canvas: colour,
+  text: colour,
+  accent: colour,
+  font: z.enum(FONT_KEYS),
+});
+
+export const emailDesignSchema = z.object({
+  style: emailStyleSchema,
+  blocks: z.array(emailBlockSchema).min(1, "Add a block to the email.").max(40),
+});
+
+/** A stored design: today's shape, or the first designer's block list brought over. */
+export function readDesign(raw: unknown): EmailDesign | null {
+  const value = Array.isArray(raw) ? designFromLegacy(raw as Record<string, unknown>[]) : raw;
+  const parsed = emailDesignSchema.safeParse(value);
+  return parsed.success && parsed.data.blocks.length ? (parsed.data as EmailDesign) : null;
+}
 
 export const waButtonSchema = z.object({
   type: z.enum(["QUICK_REPLY", "URL"]),
-  text: z.string().trim().min(1, "Name the button.").max(25, "Keep a button under 25 characters."),
+  text: z
+    .string()
+    .trim()
+    .min(1, "Name every button, or remove the empty one.")
+    .max(25, "Keep a button under 25 characters."),
   url: z.string().trim().max(500).optional(),
 });
 export type WaButton = z.infer<typeof waButtonSchema>;
@@ -84,9 +127,14 @@ export const templateInputSchema = z
     ),
     purpose: z.preprocess(blankToNull, z.string().max(40).nullable()).optional().default(null),
     language: z.enum(["en", "bem", "nya"]).catch("en").default("en"),
-    /** Email designer blocks as JSON text; the body is rendered from them on the client. */
+    /** A designed email as JSON text; its plain-text body is made from the blocks. */
     design: z
-      .preprocess(parseJson, z.array(designBlockSchema).max(30).nullable())
+      .preprocess((v) => {
+        const parsed = parseJson(v);
+        return Array.isArray(parsed)
+          ? designFromLegacy(parsed as Record<string, unknown>[])
+          : parsed;
+      }, emailDesignSchema.nullable())
       .optional()
       .default(null),
     waName: z
@@ -123,8 +171,19 @@ export const templateInputSchema = z
       .default(null),
   })
   .superRefine((t, ctx) => {
+    const designed = t.channel === TemplateChannel.EMAIL && t.design;
+    if (designed && !designText(t.design as EmailDesign).trim()) {
+      ctx.addIssue({ code: "custom", path: ["body"], message: "Write the message." });
+    }
     if (t.channel === TemplateChannel.EMAIL && !t.subject) {
       ctx.addIssue({ code: "custom", path: ["subject"], message: "Give the email a subject." });
+    }
+    if (t.channel === TemplateChannel.WHATSAPP && t.body.length > WHATSAPP_BODY_MAX) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["body"],
+        message: "Keep the message under 1,024 characters.",
+      });
     }
     if (t.channel === TemplateChannel.SMS && t.body.length > SMS_BODY_MAX) {
       ctx.addIssue({
@@ -133,7 +192,7 @@ export const templateInputSchema = z
         message: `Keep an SMS under ${SMS_BODY_MAX} characters.`,
       });
     }
-    const inBody = unknownPlaceholders(t.body);
+    const inBody = unknownPlaceholders(designed ? designText(t.design as EmailDesign) : t.body);
     if (inBody.length) ctx.addIssue({ code: "custom", path: ["body"], message: UNKNOWN(inBody) });
     const inSubject = t.subject ? unknownPlaceholders(t.subject) : [];
     if (inSubject.length) {
@@ -142,11 +201,14 @@ export const templateInputSchema = z
   })
   .transform((t) => {
     const wa = t.channel === TemplateChannel.WHATSAPP;
+    const design = t.channel === TemplateChannel.EMAIL ? (t.design as EmailDesign | null) : null;
     return {
       ...t,
+      // A designed email's body is always the words of its blocks.
+      body: design ? designText(design) : t.body,
       // Email has a subject; a WhatsApp message keeps it as its title; an SMS has neither.
       subject: t.channel === TemplateChannel.SMS ? null : t.subject,
-      design: t.channel === TemplateChannel.EMAIL ? t.design : null,
+      design,
       waName: wa ? t.waName : null,
       waCategory: wa ? t.waCategory : null,
       waHeader: wa ? t.waHeader : null,
@@ -180,7 +242,7 @@ export type TemplateRow = {
   updatedAt: string;
   purpose: string | null;
   language: string;
-  design: DesignBlock[] | null;
+  design: EmailDesign | null;
   approval: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED";
   waName: string | null;
   waCategory: string | null;
@@ -189,9 +251,41 @@ export type TemplateRow = {
   waButtons: WaButton[] | null;
   waStatus: "NOT_SUBMITTED" | "PENDING" | "APPROVED" | "REJECTED";
   waReason: string | null;
+  /** When it was last sent to Meta for review. */
+  waSubmittedAt: string | null;
   /** Campaign sends that used it, and how many got a reply. */
   stats?: { sent: number; replied: number };
 };
+
+/** A template as the library page shows it: who wrote and changed it, and where it is used. */
+export type LibraryTemplate = TemplateRow & {
+  stats: { sent: number; replied: number };
+  used: TemplateUse[];
+  /** Who wrote it, and their role, when they are still a member. */
+  writer: { name: string; role: string } | null;
+  /** Who changed it last, from the audit log. */
+  changedBy: string | null;
+};
+
+/** A record the preview fills a template in for ("Preview as"). */
+export type PreviewPerson = {
+  /** `<type>:<id>`, or "example" when the organisation has no records yet. */
+  key: string;
+  kind: "lead" | "opportunity" | "contact" | "example";
+  name: string;
+  /** The account, family or household it belongs to. */
+  company: string | null;
+  stageKey: string | null;
+  phone: string | null;
+  email: string | null;
+  values: MergeContext;
+};
+
+/** Add campaign templates: the plays and channels picked. */
+export const campaignTemplatesSchema = z.object({
+  keys: z.array(z.string().min(1).max(40)).min(1, "Pick at least one campaign.").max(40),
+  channels: z.array(z.enum(TemplateChannel)).min(1, "Pick at least one channel.").max(3),
+});
 
 /** A template filled in for one record, ready for the composer. */
 export type ResolvedTemplate = {

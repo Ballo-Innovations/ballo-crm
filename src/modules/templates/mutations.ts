@@ -2,8 +2,8 @@
 
 import "server-only";
 
-import { Prisma } from "@prisma/client";
-import type { z } from "zod";
+import { Prisma, TemplateApproval, TemplateChannel, WhatsAppTemplateStatus } from "@prisma/client";
+import { z } from "zod";
 
 import type { SessionUser } from "@/lib/auth";
 import { withAudit } from "@/lib/audit";
@@ -18,10 +18,16 @@ import {
   TEMPLATE_MANAGERS,
   type SavedTemplate,
 } from "./queries";
-import { STARTER_TEMPLATES, type StarterTemplate } from "./service";
-import { templateIdSchema, templateInputSchema } from "./types";
+import { kitFor } from "@/modules/industry/kits";
+import { DEFAULT_PACK } from "@/modules/industry/packs";
+import { getIndustrySettings } from "@/modules/industry/queries";
 
-const NAME_TAKEN = "Another template already has this name.";
+import { STARTER_TEMPLATES, templateKey, type StarterTemplate } from "./service";
+import { CHANNEL_LABEL, templateIdSchema, templateInputSchema } from "./types";
+
+/** Names are unique per channel: "First hello" may be an SMS and a WhatsApp template. */
+export const nameTaken = (channel: TemplateChannel) =>
+  `Another ${CHANNEL_LABEL[channel]} template is called this.`;
 
 type TemplateData = z.output<typeof templateInputSchema>;
 
@@ -56,15 +62,24 @@ function waChanged(before: SavedTemplate, data: TemplateData): boolean {
   );
 }
 
-async function assertNameFree(user: SessionUser, name: string, exceptId?: string) {
+async function assertNameFree(
+  user: SessionUser,
+  channel: TemplateChannel,
+  name: string,
+  exceptId?: string,
+) {
   const taken = await tenantDb(user.organisationId).messageTemplate.findFirst({
     where: {
+      channel,
       name: { equals: name, mode: "insensitive" },
       NOT: exceptId ? { id: exceptId } : undefined,
     },
     select: { id: true },
   });
-  if (taken) throw new AppError("VALIDATION", NAME_TAKEN, { name: NAME_TAKEN });
+  if (taken) {
+    const message = nameTaken(channel);
+    throw new AppError("VALIDATION", message, { name: message });
+  }
 }
 
 async function findTemplate(user: SessionUser, rawId: unknown): Promise<SavedTemplate> {
@@ -80,7 +95,7 @@ async function findTemplate(user: SessionUser, rawId: unknown): Promise<SavedTem
 export async function createTemplate(user: SessionUser, raw: unknown): Promise<SavedTemplate> {
   assertRole(user, TEMPLATE_MANAGERS);
   const data = parseInput(templateInputSchema, raw);
-  await assertNameFree(user, data.name);
+  await assertNameFree(user, data.channel, data.name);
   const approval = await approvalFor(user);
   return withAudit<SavedTemplate>(
     {
@@ -110,7 +125,7 @@ export async function updateTemplate(
   assertRole(user, TEMPLATE_MANAGERS);
   const data = parseInput(templateInputSchema, raw);
   const before = await findTemplate(user, rawId);
-  await assertNameFree(user, data.name, before.id);
+  await assertNameFree(user, data.channel, data.name, before.id);
   const approval = await approvalFor(user);
   return withAudit<SavedTemplate>(
     {
@@ -163,19 +178,119 @@ export async function setTemplateActive(
   );
 }
 
+/**
+ * Deletes a template. The audit row keeps all of it and the sequence steps that sent it, so
+ * Undo (restoreTemplate) can bring it back as it was; messages already sent stay as they are.
+ */
 export async function deleteTemplate(user: SessionUser, rawId: unknown): Promise<{ id: string }> {
   assertRole(user, TEMPLATE_MANAGERS);
-  const before = await findTemplate(user, rawId);
+  const found = await findTemplate(user, rawId);
+  const db = tenantDb(user.organisationId);
+  const [row, steps] = await Promise.all([
+    db.messageTemplate.findFirstOrThrow({ where: { id: found.id } }),
+    db.sequenceStep.findMany({ where: { templateId: found.id }, select: { id: true } }),
+  ]);
+  const before = { ...row, stepIds: steps.map((s) => s.id) };
   await withAudit(
-    { actor: user, entity: "MessageTemplate", entityId: before.id, action: "DELETE", before },
-    () => tenantDb(user.organisationId).messageTemplate.delete({ where: { id: before.id } }),
+    { actor: user, entity: "MessageTemplate", entityId: found.id, action: "DELETE", before },
+    () => db.messageTemplate.delete({ where: { id: found.id } }),
   );
-  return { id: before.id };
+  return { id: found.id };
+}
+
+const nullableText = z.string().nullable().catch(null);
+const nullableDate = z
+  .string()
+  .nullable()
+  .catch(null)
+  .transform((v) => (v ? new Date(v) : null));
+
+/** A deleted template as its audit row kept it. */
+const deletedTemplateSchema = z.object({
+  name: z.string().min(1),
+  channel: z.enum(TemplateChannel),
+  subject: nullableText,
+  body: z.string(),
+  stageKey: nullableText,
+  active: z.boolean(),
+  createdById: nullableText,
+  createdAt: nullableDate,
+  purpose: nullableText,
+  language: z.string().catch("en"),
+  design: z.unknown().nullable().catch(null),
+  approval: z.enum(TemplateApproval),
+  approvedById: nullableText,
+  approvedAt: nullableDate,
+  waName: nullableText,
+  waCategory: nullableText,
+  waHeader: nullableText,
+  waFooter: nullableText,
+  waButtons: z.unknown().nullable().catch(null),
+  waStatus: z.enum(WhatsAppTemplateStatus),
+  waReason: nullableText,
+  waSubmittedAt: nullableDate,
+  stepIds: z.array(z.string()).catch([]),
+});
+
+const json = (v: unknown) =>
+  v === null || v === undefined ? Prisma.DbNull : (v as Prisma.InputJsonValue);
+
+/**
+ * Brings a deleted template back as it was (Undo after Delete): the same id, so campaigns that
+ * name it find it again, and the sequence steps that sent it send it again unless someone picked
+ * another template for them meanwhile.
+ */
+export async function restoreTemplate(user: SessionUser, rawId: unknown): Promise<SavedTemplate> {
+  assertRole(user, TEMPLATE_MANAGERS);
+  const id = parseInput(templateIdSchema, rawId);
+  const db = tenantDb(user.organisationId);
+  if (await db.messageTemplate.findFirst({ where: { id }, select: { id: true } })) {
+    throw new AppError("CONFLICT", "That template is already back.");
+  }
+  const log = await db.auditLog.findFirst({
+    where: { entity: "MessageTemplate", entityId: id, action: "DELETE" },
+    orderBy: { at: "desc" },
+    select: { before: true },
+  });
+  const parsed = deletedTemplateSchema.safeParse(log?.before);
+  if (!parsed.success) {
+    throw new AppError("NOT_FOUND", "That template can no longer be brought back.");
+  }
+  const { stepIds, createdAt, design, waButtons, ...t } = parsed.data;
+  await assertNameFree(user, t.channel, t.name);
+  return withAudit<SavedTemplate>(
+    {
+      actor: user,
+      entity: "MessageTemplate",
+      entityId: id,
+      action: "CREATE",
+      after: (r: SavedTemplate) => r,
+    },
+    async () => {
+      const restored = await db.messageTemplate.create({
+        data: {
+          ...t,
+          id,
+          ...(createdAt ? { createdAt } : {}),
+          design: json(design),
+          waButtons: json(waButtons),
+        },
+        select: TEMPLATE_FIELDS,
+      });
+      if (stepIds.length) {
+        await db.sequenceStep.updateMany({
+          where: { id: { in: stepIds }, templateId: null },
+          data: { templateId: id },
+        });
+      }
+      return restored;
+    },
+  );
 }
 
 /**
- * Adds the starter templates the organisation does not have yet (matched by name), so it is
- * safe to run again. Returns how many were added.
+ * Adds the starter templates the organisation does not have yet (matched by channel and name),
+ * so it is safe to run again. Returns how many were added.
  */
 export async function addStarterTemplates(
   user: SessionUser,
@@ -184,14 +299,18 @@ export async function addStarterTemplates(
 ): Promise<number> {
   assertRole(user, TEMPLATE_MANAGERS);
   const db = tenantDb(user.organisationId);
+  // Matched by channel and name without a channel typed in, so "SMS: first hello" kept from
+  // before names were unique per channel counts as the SMS "First hello".
   const have = new Set(
-    (await db.messageTemplate.findMany({ select: { name: true } })).map((t) =>
-      t.name.toLowerCase(),
+    (await db.messageTemplate.findMany({ select: { name: true, channel: true } })).map((t) =>
+      templateKey(t.channel, t.name),
     ),
   );
   let added = 0;
   for (const starter of templates) {
-    if (have.has(starter.name.toLowerCase())) continue;
+    const key = templateKey(starter.channel, starter.name);
+    if (have.has(key)) continue;
+    have.add(key);
     await withAudit<SavedTemplate>(
       {
         actor: user,
@@ -209,4 +328,20 @@ export async function addStarterTemplates(
     added += 1;
   }
   return added;
+}
+
+/**
+ * The starter set in the organisation's words: its industry pack's templates (an enquiry reply
+ * and a tour invitation for a school), or the general three a channel for a business.
+ */
+export function starterSetFor(pack: string): readonly StarterTemplate[] {
+  const kit = kitFor(pack).templates;
+  return pack === DEFAULT_PACK || !kit.length ? STARTER_TEMPLATES : kit;
+}
+
+/** Adds the organisation's starter set (see starterSetFor), once. */
+export async function addStarterSet(user: SessionUser): Promise<number> {
+  assertRole(user, TEMPLATE_MANAGERS);
+  const { pack } = await getIndustrySettings(user.organisationId);
+  return addStarterTemplates(user, starterSetFor(pack));
 }

@@ -9,6 +9,7 @@ const LABEL = new Map<string, string>(
   MERGE_FIELDS.map((f) => [f.key, f.key === "contact_first_name" ? "First name" : f.label]),
 );
 const TOKEN = /\{\{(\w+)\}\}/g;
+type Names = ReadonlyMap<string, string>;
 
 export type FieldEditorHandle = { insert: (key: string) => void; focus: () => void };
 
@@ -31,21 +32,33 @@ export const FieldEditor = forwardRef<
     "aria-describedby"?: string;
     className?: string;
     minRows?: number;
+    /** The fields' names in the organisation's words; the general names when left out. */
+    labels?: Readonly<Record<string, string>>;
   }
 >(function FieldEditor(
-  { value, onChange, className, minRows = 6, singleLine = false, maxLength, ...aria },
+  { value, onChange, className, minRows = 6, singleLine = false, maxLength, labels, ...aria },
   ref,
 ) {
   const el = useRef<HTMLDivElement>(null);
   const last = useRef<string | null>(null);
   const range = useRef<Range | null>(null);
+  const names = useRef<Names>(LABEL);
+
+  // The words change only when the organisation's do; redraw the chips then.
+  useEffect(() => {
+    const next = labels ? new Map(Object.entries(labels)) : LABEL;
+    if (sameNames(names.current, next)) return;
+    names.current = next;
+    const node = el.current;
+    if (node && last.current !== null) node.replaceChildren(...render(last.current, next));
+  }, [labels]);
 
   // Draw from the value only when it changed from outside, so the caret stays put while typing.
   useEffect(() => {
     const node = el.current;
     if (!node || value === last.current) return;
     last.current = value;
-    node.replaceChildren(...render(value));
+    node.replaceChildren(...render(value, names.current));
   }, [value]);
 
   const emit = () => {
@@ -55,7 +68,7 @@ export const FieldEditor = forwardRef<
     if (singleLine) v = v.replace(/\n/g, " ");
     if (maxLength && v.length > maxLength) {
       v = v.slice(0, maxLength);
-      node.replaceChildren(...render(v));
+      node.replaceChildren(...render(v, names.current));
     }
     last.current = v;
     onChange(v);
@@ -71,7 +84,7 @@ export const FieldEditor = forwardRef<
     insert: (key) => {
       const node = el.current;
       if (!node) return;
-      const chip = chipFor(key);
+      const chip = chipFor(key, names.current);
       const r = range.current && node.contains(range.current.startContainer) ? range.current : null;
       if (r) {
         r.deleteContents();
@@ -129,22 +142,28 @@ export const FieldEditor = forwardRef<
   );
 });
 
-function chipFor(key: string): HTMLSpanElement {
+function sameNames(a: Names, b: Names): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) if (b.get(k) !== v) return false;
+  return true;
+}
+
+function chipFor(key: string, names: Names): HTMLSpanElement {
   const s = document.createElement("span");
   s.contentEditable = "false";
   s.dataset.key = key;
-  s.textContent = LABEL.get(key) ?? key;
+  s.textContent = names.get(key) ?? LABEL.get(key) ?? key;
   s.className =
     "bg-card border-line mx-0.5 inline-block rounded-full border px-2 align-baseline text-[13px] leading-[22px] font-semibold select-none";
   return s;
 }
 
-function render(value: string): Node[] {
+function render(value: string, names: Names): Node[] {
   const out: Node[] = [];
   let at = 0;
   for (const m of value.matchAll(TOKEN)) {
     if (m.index > at) out.push(document.createTextNode(value.slice(at, m.index)));
-    out.push(chipFor(m[1]!));
+    out.push(chipFor(m[1]!, names));
     at = m.index + m[0].length;
   }
   if (at < value.length) out.push(document.createTextNode(value.slice(at)));

@@ -15,6 +15,7 @@ import { assertRole } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 import { getStageConfig } from "@/modules/pipeline/queries";
+import { CHANNEL_LABEL } from "@/modules/templates/types";
 
 import {
   buildJourneyPrompt,
@@ -83,7 +84,10 @@ export async function draftJourneyFromWords(
   if (!checked.ok) return { kind: "unavailable" };
   if ("cannot" in checked) return { kind: "cannot", reason: checked.cannot };
   const names = new Map<string, string>(ctx.stages.map((s) => [s.key, s.name]));
-  const templateName = new Map(ctx.templates.map((t) => [t.id, t.name]));
+  // Template names are unique per channel, so the channel is said beside the name.
+  const templateName = new Map(
+    templates.map((t) => [t.id, `${t.name} (${CHANNEL_LABEL[t.channel]})`]),
+  );
   return {
     kind: "journey",
     journey: checked.journey,
