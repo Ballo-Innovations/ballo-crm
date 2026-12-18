@@ -10,6 +10,7 @@ import type {
   Lifecycle,
   MessageDirection,
   Role,
+  TaskKind,
   Tier,
 } from "@prisma/client";
 
@@ -1019,5 +1020,113 @@ export function seedSuggestedLeads(): SeedSuggestedLead[] {
         },
       ],
     },
+  ];
+}
+
+export type SeedTask = {
+  /** Stable, so a rerun finds the task again: its id is `seed_task_<key>`. */
+  key: string;
+  ownerEmail: string;
+  /** The record it is for: one of the owner's own open deals, leads or accounts, by name. */
+  on: "deal" | "lead" | "account";
+  pick: number;
+  kind: TaskKind;
+  title: string;
+  /** Days from the seed date (below 0 is overdue) and the Lusaka time it is due. */
+  day: number;
+  time: string;
+  /** When it was ticked off: days from the seed date and the Lusaka time. */
+  done?: { day: number; time: string };
+  /** A rule or a sequence step added it, not a person. */
+  source?: "AUTOMATION" | "SEQUENCE";
+  note?: string;
+};
+
+/**
+ * Demo tasks for the Tasks page (E14-02): the demo admin's own day, with something overdue,
+ * due today, tomorrow, later and done, and a few for the team so Everyone's tasks has people
+ * in it. Every kind of task, and tasks a rule and a sequence added.
+ */
+export function seedTasks(): SeedTask[] {
+  const admin = "admin@compass.zm";
+  const task = (
+    key: string,
+    ownerEmail: string,
+    on: SeedTask["on"],
+    pick: number,
+    kind: TaskKind,
+    title: string,
+    day: number,
+    time: string,
+    more: Pick<SeedTask, "done" | "source" | "note"> = {},
+  ): SeedTask => ({ key, ownerEmail, on, pick, kind, title, day, time, ...more });
+  return [
+    task("01", admin, "deal", 0, "CALL", "Call about the site survey", -2, "10:00"),
+    task("02", admin, "account", 1, "EMAIL", "Send the renewal quote", -1, "15:30", {
+      source: "AUTOMATION",
+      note: 'Added by the rule "Renewal quote follow-up". The price list is on the account.',
+    }),
+    task("03", admin, "lead", 0, "CALL", "Follow up on the colocation enquiry", 0, "09:30"),
+    task("04", admin, "deal", 1, "MEETING", "Network design review", 0, "14:00", {
+      note: "Video call: https://meet.example.com/luangwa-design-review",
+    }),
+    task("05", admin, "lead", 1, "MESSAGE", "Share the fibre coverage map", 0, "16:30", {
+      source: "SEQUENCE",
+    }),
+    task("06", admin, "deal", 2, "TODO", "Prepare the proposal pack", 1, "09:00"),
+    task("07", admin, "account", 0, "CALL", "Check in after the cut-over", 1, "11:00"),
+    task("08", admin, "deal", 3, "EMAIL", "Send the SLA draft for review", 3, "10:00"),
+    task("09", admin, "account", 2, "MEETING", "Quarterly business review", 9, "10:00"),
+    task("10", admin, "lead", 2, "TODO", "Qualify budget and timing", -1, "09:00", {
+      done: { day: 0, time: "08:15" },
+    }),
+    task("11", admin, "deal", 4, "CALL", "Confirm who signs off", -3, "11:00", {
+      done: { day: -2, time: "16:40" },
+    }),
+    task(
+      "12",
+      "mutale@compass.zm",
+      "deal",
+      0,
+      "CALL",
+      "Call the IT manager about the upgrade",
+      -1,
+      "10:30",
+    ),
+    task("13", "mutale@compass.zm", "lead", 0, "EMAIL", "Email the bandwidth options", 0, "12:00", {
+      source: "AUTOMATION",
+      note: 'Added by the rule "New enquiry follow-up".',
+    }),
+    task(
+      "14",
+      "mutale@compass.zm",
+      "account",
+      0,
+      "MEETING",
+      "Site visit at the server room",
+      2,
+      "09:30",
+    ),
+    task("15", "chanda@compass.zm", "deal", 5, "TODO", "Review the discount request", 0, "15:00"),
+    task(
+      "16",
+      "bwalya@compass.zm",
+      "deal",
+      0,
+      "CALL",
+      "Introduce the managed Wi-Fi offer",
+      1,
+      "10:00",
+    ),
+    task(
+      "17",
+      "nkandu@compass.zm",
+      "lead",
+      0,
+      "MESSAGE",
+      "Send the visit times on WhatsApp",
+      0,
+      "11:30",
+    ),
   ];
 }
