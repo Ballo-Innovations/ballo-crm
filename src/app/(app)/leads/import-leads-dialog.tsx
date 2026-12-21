@@ -32,9 +32,12 @@ export const IMPORT_PARAM = "import";
  */
 export function ImportLeadsDialog({
   iconOnly = false,
+  noTrigger = false,
 }: {
   /** Just the icon, named on hover and to screen readers (phone toolbars). */
   iconOnly?: boolean;
+  /** No button of its own: opened from a menu through the `?import=1` link. */
+  noTrigger?: boolean;
 } = {}) {
   const router = useRouter();
   const w = useWord();
@@ -99,22 +102,24 @@ export function ImportLeadsDialog({
 
   return (
     <Dialog.Root open={open} onOpenChange={change}>
-      <Dialog.Trigger asChild>
-        {iconOnly ? (
-          <button
-            type="button"
-            aria-label="Import CSV"
-            title="Import CSV"
-            className="bg-soft hover:bg-line inline-flex size-10 shrink-0 items-center justify-center rounded-full transition-colors"
-          >
-            <Upload aria-hidden className="size-4" />
-          </button>
-        ) : (
-          <AppButton variant="tertiary" icon={Upload} className="h-10">
-            Import CSV
-          </AppButton>
-        )}
-      </Dialog.Trigger>
+      {!noTrigger && (
+        <Dialog.Trigger asChild>
+          {iconOnly ? (
+            <button
+              type="button"
+              aria-label="Import CSV"
+              title="Import CSV"
+              className="bg-soft hover:bg-line inline-flex size-10 shrink-0 items-center justify-center rounded-full transition-colors"
+            >
+              <Upload aria-hidden className="size-4" />
+            </button>
+          ) : (
+            <AppButton variant="tertiary" icon={Upload} className="h-10">
+              Import CSV
+            </AppButton>
+          )}
+        </Dialog.Trigger>
+      )}
       <Dialog.Portal>
         <Dialog.Overlay className="data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/30" />
         <Dialog.Content
