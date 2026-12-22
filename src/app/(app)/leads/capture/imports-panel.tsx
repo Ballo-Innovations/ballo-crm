@@ -45,7 +45,9 @@ export function ImportsPanel({
   const readFile = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > maxBytes)
-      return void notify.error(`That file is over ${Math.round(maxBytes / 1024 / 1024)} MB. Try a smaller one.`);
+      return void notify.error(
+        `That file is over ${Math.round(maxBytes / 1024 / 1024)} MB. Try a smaller one.`,
+      );
     setReading(file.name);
     const form = new FormData();
     form.set("file", file);
@@ -69,7 +71,9 @@ export function ImportsPanel({
       router.refresh();
       notify.success(
         `${sent} sent to Suggested` + (skipped ? `, ${skipped} already in the CRM` : ""),
-        sent ? { action: { label: "Review", onClick: () => router.push("/leads?view=suggested") } } : undefined,
+        sent
+          ? { action: { label: "Review", onClick: () => router.push("/leads?view=suggested") } }
+          : undefined,
       );
     });
 
@@ -124,7 +128,11 @@ export function ImportsPanel({
               <AppButton variant="hero" icon={Upload} onClick={() => fileInput.current?.click()}>
                 Choose file
               </AppButton>
-              <AppButton variant="secondary" icon={Camera} onClick={() => cameraInput.current?.click()}>
+              <AppButton
+                variant="secondary"
+                icon={Camera}
+                onClick={() => cameraInput.current?.click()}
+              >
                 Take a photo
               </AppButton>
             </div>
@@ -176,13 +184,22 @@ export function ImportsPanel({
         onClose={() => setRead(null)}
         record={false}
         title={read ? `Check before adding` : ""}
-        subtitle={read ? `${read.fileName} · ${read.people.length} ${read.people.length === 1 ? "person" : "people"} found` : undefined}
+        subtitle={
+          read
+            ? `${read.fileName} · ${read.people.length} ${read.people.length === 1 ? "person" : "people"} found`
+            : undefined
+        }
       >
         {read && (
           <div className="flex min-h-full flex-col gap-1">
             <ul className="divide-line flex flex-col divide-y">
               {read.people.map((p) => (
-                <PersonRow key={p.key} p={p} checked={picked.has(p.key)} onToggle={() => toggle(p.key)} />
+                <PersonRow
+                  key={p.key}
+                  p={p}
+                  checked={picked.has(p.key)}
+                  onToggle={() => toggle(p.key)}
+                />
               ))}
             </ul>
             <DrawerActions>
@@ -200,7 +217,15 @@ export function ImportsPanel({
   );
 }
 
-function PersonRow({ p, checked, onToggle }: { p: ImportPerson; checked: boolean; onToggle: () => void }) {
+function PersonRow({
+  p,
+  checked,
+  onToggle,
+}: {
+  p: ImportPerson;
+  checked: boolean;
+  onToggle: () => void;
+}) {
   const [label, tone] = MATCH[p.match];
   const who = p.name ?? "Name unclear";
   return (
@@ -218,9 +243,13 @@ function PersonRow({ p, checked, onToggle }: { p: ImportPerson; checked: boolean
           <span className="text-mute block">
             {[p.role, p.company ?? p.accountName].filter(Boolean).join(", ") || "No company read"}
           </span>
-          <span className="block break-all">{[p.email, p.phone].filter(Boolean).join(" · ") || "No email or phone"}</span>
+          <span className="block break-all">
+            {[p.email, p.phone].filter(Boolean).join(" · ") || "No email or phone"}
+          </span>
         </span>
-        <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold", tone)}>{label}</span>
+        <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold", tone)}>
+          {label}
+        </span>
       </label>
     </li>
   );

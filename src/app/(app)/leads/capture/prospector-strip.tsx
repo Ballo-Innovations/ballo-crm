@@ -27,7 +27,10 @@ export async function ProspectorStrip({ user }: { user: SessionUser }) {
         <p className="font-semibold">Brutus looks for leads for you</p>
         <p className="text-mute text-sm">
           {s.schedule} · {await lastSearchText(user, s)} ·{" "}
-          <Link href="/leads?view=capture&section=prospector" className="text-ink font-semibold underline">
+          <Link
+            href="/leads?view=capture&section=prospector"
+            className="text-ink font-semibold underline"
+          >
             What Brutus looks for
           </Link>
         </p>

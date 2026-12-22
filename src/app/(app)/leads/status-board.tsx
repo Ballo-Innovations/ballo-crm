@@ -78,6 +78,7 @@ export function StatusBoard({
   onOpen,
   onConvert,
   onShowList,
+  fill = false,
 }: {
   board: LeadBoardResult;
   now: Date;
@@ -91,6 +92,8 @@ export function StatusBoard({
   onConvert: (id: string) => void;
   /** Leaves the board for the list, on this status's tab. */
   onShowList: (status: LeadStatus | "CLOSED") => void;
+  /** Desktop: fill the parent's height, each column scrolling its own cards. */
+  fill?: boolean;
 }) {
   const w = useWord();
   const router = useRouter();
@@ -228,7 +231,7 @@ export function StatusBoard({
   const activeLead = dragging ? byId.get(dragging) : undefined;
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className={cn("flex min-w-0 flex-col gap-3", fill && "md:min-h-0 md:flex-1")}>
       <div className="flex flex-wrap items-center gap-2">
         {/* phone: jump straight to a column. The pills wrap instead of scrolling, so every
             column shows, and Closed takes the next line (page review). */}
@@ -288,6 +291,7 @@ export function StatusBoard({
             // phone: one column at a time, swiped; wider: all four side by side
             "-mx-3 flex snap-x snap-mandatory scroll-px-3 [scrollbar-width:none] gap-2.5 overflow-x-auto px-3 pb-2",
             "md:mx-0 md:grid md:snap-none md:grid-cols-[repeat(4,minmax(210px,1fr))] md:items-start md:gap-3.5 md:px-0",
+            fill && "md:min-h-0 md:flex-1 md:items-stretch md:pb-0",
           )}
         >
           {columns.map((col) => (
@@ -298,6 +302,7 @@ export function StatusBoard({
                 columnRefs.current[col.status] = el;
               }}
               hint={hint(col)}
+              fill={fill}
             >
               {col.rows.length === 0 ? (
                 <p className="border-bar2 text-mute rounded-2xl border-[1.5px] border-dashed px-3 py-[22px] text-center text-[13px]">
@@ -428,11 +433,13 @@ function Column({
   hint,
   columnRef,
   children,
+  fill,
 }: {
   col: LeadBoardColumn;
   hint: React.ReactNode;
   columnRef: (el: HTMLElement | null) => void;
   children: React.ReactNode;
+  fill: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: col.status });
   const label = LEAD_STATUS_LABEL[col.status];
@@ -446,6 +453,7 @@ function Column({
       className={cn(
         "bg-card flex min-h-[180px] w-[86%] shrink-0 snap-center flex-col gap-2 rounded-[24px] px-3 pt-3.5 pb-3 transition-shadow md:w-auto md:min-w-0",
         isOver && "shadow-[inset_0_0_0_2px_var(--ink)]",
+        fill && "md:min-h-0",
       )}
     >
       <header className="flex min-h-[30px] items-center gap-2 px-1.5 pb-1.5">
@@ -455,7 +463,13 @@ function Column({
         </span>
         {hint && <span className="text-mute ml-auto text-[12.5px] whitespace-nowrap">{hint}</span>}
       </header>
-      {children}
+      {fill ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-2 md:-mx-1.5 md:overflow-y-auto md:px-1.5 md:pb-1">
+          {children}
+        </div>
+      ) : (
+        children
+      )}
     </section>
   );
 }

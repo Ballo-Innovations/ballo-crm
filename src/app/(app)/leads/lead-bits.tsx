@@ -44,12 +44,7 @@ import { EntityAvatar } from "@/components/shared/entity-avatar";
 import { useFormat } from "@/components/shared/organisation-locale";
 import { PillField } from "@/components/shared/pill-field";
 import { GradeBadge, Pill } from "@/components/shared/pills";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -188,7 +183,11 @@ export function FitBadge({ lead }: { lead: Pick<LeadRow, "grade" | "fitScore"> }
   if (lead.grade && lead.fitScore !== null && lead.fitScore !== undefined) {
     const soft = lead.grade === Grade.SILVER || lead.grade === Grade.BRONZE;
     return (
-      <GradeBadge grade={lead.grade} score={lead.fitScore} className={soft ? "bg-card" : undefined} />
+      <GradeBadge
+        grade={lead.grade}
+        score={lead.fitScore}
+        className={soft ? "bg-card" : undefined}
+      />
     );
   }
   return <Pill className="bg-card text-mute">Not scored</Pill>;
@@ -229,7 +228,8 @@ export function StatusPill({ status }: { status: LeadStatus }) {
 
 const CHIP =
   "inline-flex h-[26px] items-center gap-[5px] rounded-full px-2.5 text-[12.5px] font-semibold whitespace-nowrap tabular-nums";
-const QUIET = "text-mute inline-flex items-center gap-[5px] text-[12.5px] whitespace-nowrap tabular-nums";
+const QUIET =
+  "text-mute inline-flex items-center gap-[5px] text-[12.5px] whitespace-nowrap tabular-nums";
 
 /** Dates come over the wire from the server; make sure they are Dates before doing sums. */
 function clockOf(lead: LeadRow) {
@@ -460,7 +460,11 @@ export function OwnerControl({
   const face = lead.owner ? (
     <>
       <EntityAvatar name={lead.owner} size={24} className="bg-card" />
-      {showName && <span data-owner-name className="min-w-0 truncate">{firstName(lead.owner)}</span>}
+      {showName && (
+        <span data-owner-name className="min-w-0 truncate">
+          {firstName(lead.owner)}
+        </span>
+      )}
     </>
   ) : (
     <>
@@ -603,7 +607,9 @@ export function ReachDialog({ lead, onClose }: { lead: LeadRow; onClose: () => v
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="bg-card text-ink max-h-[90dvh] w-[calc(100vw-24px)] max-w-[520px] overflow-y-auto rounded-[28px] p-5 sm:max-w-[520px]">
-        <DialogTitle className="text-xl font-semibold">Message {firstName(lead.contactName)}</DialogTitle>
+        <DialogTitle className="text-xl font-semibold">
+          Message {firstName(lead.contactName)}
+        </DialogTitle>
         <DialogDescription className="text-mute -mt-2 text-sm">
           {lead.company}. What you send is kept on the lead.
         </DialogDescription>
@@ -695,7 +701,9 @@ export function useLeadChanges() {
       const { changed, unchanged, skipped } = res.data;
       const count = (n: number) => `${n} ${n === 1 ? one : many}`;
       const rest = [
-        unchanged ? `${count(unchanged)} already ${action === "assign_me" ? "yours" : "past New"}` : "",
+        unchanged
+          ? `${count(unchanged)} already ${action === "assign_me" ? "yours" : "past New"}`
+          : "",
         skipped ? `${count(skipped)} you cannot change` : "",
       ]
         .filter(Boolean)

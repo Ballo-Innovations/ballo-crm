@@ -1,5 +1,8 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { Megaphone } from "lucide-react";
+
+import { DismissiblePrompts } from "./dismissible-prompts";
 
 import type { SessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
@@ -23,32 +26,39 @@ export async function CampaignPrompts({
   if (!can(user, "engagement.log")) return null;
   const list = await campaignCounts(user, keys).catch(() => []);
   if (list.length === 0) return null;
+  // Closed by the user: stays hidden until the suggestion changes (other plays or counts).
+  const cookie = `ballo_prompts_${title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+  const signature = list.map((s) => `${s.key}:${s.count}`).join(",");
+  const jar = await cookies();
+  if (decodeURIComponent(jar.get(cookie)?.value ?? "") === signature) return null;
   return (
-    <section
-      aria-label={title}
-      data-testid="campaign-prompts"
-      className="bg-card rounded-card flex flex-col gap-2 p-4 md:px-[26px] md:py-4"
-    >
-      <h2 className="flex items-center gap-2 text-sm font-semibold">
-        <Megaphone aria-hidden className="size-4" />
-        {title}
-      </h2>
-      <ul className="flex flex-wrap gap-2">
-        {list.map((s) => (
-          <li key={s.key}>
-            <Link
-              href={`/messages?campaign=${s.key}`}
-              title={s.why}
-              className="border-line hover:bg-soft inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm transition-colors"
-            >
-              <span className="font-bold tabular-nums">{s.count}</span>
-              <span className="font-semibold">{s.title}</span>
-              <span className="text-mute hidden text-xs sm:inline">{GOAL_LABEL[s.goal]}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <DismissiblePrompts cookie={cookie} signature={signature} label={title}>
+      <section
+        aria-label={title}
+        data-testid="campaign-prompts"
+        className="bg-card rounded-card flex flex-col gap-2 p-4 pr-14 md:px-[26px] md:py-4 md:pr-16"
+      >
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <Megaphone aria-hidden className="size-4" />
+          {title}
+        </h2>
+        <ul className="flex flex-wrap gap-2">
+          {list.map((s) => (
+            <li key={s.key}>
+              <Link
+                href={`/messages?campaign=${s.key}`}
+                title={s.why}
+                className="border-line hover:bg-soft inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm transition-colors"
+              >
+                <span className="font-bold tabular-nums">{s.count}</span>
+                <span className="font-semibold">{s.title}</span>
+                <span className="text-mute hidden text-xs sm:inline">{GOAL_LABEL[s.goal]}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </DismissiblePrompts>
   );
 }
 
