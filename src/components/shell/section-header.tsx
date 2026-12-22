@@ -16,7 +16,14 @@ import { matchTab, tabsFor } from "./section-tabs";
  * The title is the menu item's name and the current tab comes from the URL, so every page of
  * the item renders the same header. `actions` sit on the title's row (Focus List, Renewals).
  */
-export function SectionHeader({ actions }: { actions?: React.ReactNode }) {
+export function SectionHeader({
+  actions,
+  tabs: placeTabs = "below",
+}: {
+  actions?: React.ReactNode;
+  /** "none" when the page puts `SectionTabs` on its own toolbar row (Pipeline). */
+  tabs?: "below" | "none";
+}) {
   const pathname = usePathname();
   const search = useSearchParams();
   const role = useRole();
@@ -35,31 +42,65 @@ export function SectionHeader({ actions }: { actions?: React.ReactNode }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[26px] font-bold tracking-tight">{match.item.title}</h1>
-        {actions}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {tabs.length > 1 && (
-        <nav
-          aria-label={`${match.item.title} views`}
-          className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1"
-        >
-          {tabs.map((t) => {
-            const current = match.tab?.href === t.href;
-            return (
-              <Link
-                key={t.href}
-                href={t.href}
-                aria-current={current ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-9 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors",
-                  current ? "bg-ink text-shell" : "bg-card hover:bg-line",
-                )}
-              >
-                {t.title}
-              </Link>
-            );
-          })}
-        </nav>
+      {placeTabs === "below" && (
+        <TabNav title={match.item.title} tabs={tabs} current={match.tab?.href} />
       )}
     </div>
+  );
+}
+
+/** The menu item's tabs on their own, for a page that places them in its toolbar row. */
+export function SectionTabs() {
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const role = useRole();
+  const industry = useIndustry();
+  const nav = localiseNav(
+    primaryNav,
+    industry.vocabulary,
+    industry.disabledFeatures,
+    industry.recordTypes,
+  );
+  const match = matchTab(pathname, search, nav);
+  if (!match) return null;
+  return (
+    <TabNav title={match.item.title} tabs={tabsFor(match.item, role)} current={match.tab?.href} />
+  );
+}
+
+function TabNav({
+  title,
+  tabs,
+  current: currentHref,
+}: {
+  title: string;
+  tabs: { title: string; href: string }[];
+  current?: string;
+}) {
+  if (tabs.length < 2) return null;
+  return (
+    <nav
+      aria-label={`${title} views`}
+      className="-mx-1 flex shrink-0 gap-1.5 overflow-x-auto px-1 pb-1 lg:pb-0"
+    >
+      {tabs.map((t) => {
+        const current = currentHref === t.href;
+        return (
+          <Link
+            key={t.href}
+            href={t.href}
+            aria-current={current ? "page" : undefined}
+            className={cn(
+              "inline-flex h-9 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors",
+              current ? "bg-ink text-shell" : "bg-card hover:bg-line",
+            )}
+          >
+            {t.title}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }

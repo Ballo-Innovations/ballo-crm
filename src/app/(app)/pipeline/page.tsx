@@ -1,5 +1,5 @@
 import { PageSettings } from "@/app/(app)/settings/page-settings";
-import { SectionHeader } from "@/components/shell/section-header";
+import { SectionHeader, SectionTabs } from "@/components/shell/section-header";
 import { TeamPicker } from "@/components/teams/team-picker";
 import { scopeToTeam } from "@/modules/teams/queries";
 import type { Metadata } from "next";
@@ -121,7 +121,7 @@ export default async function PipelinePage({
   const owners = canEditDeal ? await listLeadOwnerOptions(user).catch(() => []) : [];
 
   // Main | Renewals sits at the start of the board's toolbar row, so the board keeps its height.
-  const pipelineSwitch =
+  const pipelineNav =
     pipelines.length > 1 ? (
       <nav
         aria-label="Pipelines"
@@ -150,10 +150,19 @@ export default async function PipelinePage({
         })}
       </nav>
     ) : null;
+  // Design option A (two rows): the section tabs lead the board's toolbar row, next to Main |
+  // Renewals, so the title row keeps only the title and the page's own actions.
+  const pipelineSwitch = (
+    <div className="flex max-w-full min-w-0 shrink-0 flex-wrap items-center gap-1.5">
+      <SectionTabs />
+      {pipelineNav}
+    </div>
+  );
 
   return (
     <>
       <SectionHeader
+        tabs="none"
         actions={
           <>
             <TeamPicker teams={user.role === "REP" ? [] : team.teams} value={team.teamId} />

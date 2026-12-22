@@ -14,7 +14,17 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { Columns3, List as ListIcon, Plus, Trophy, XCircle } from "lucide-react";
+import {
+  ArrowRightLeft,
+  Columns3,
+  List as ListIcon,
+  MoreHorizontal,
+  Plus,
+  Trophy,
+  XCircle,
+} from "lucide-react";
+import { ActionMenu, type MenuItem } from "@/app/(app)/leads/lead-bits";
+import { EntityAvatar } from "@/components/shared/entity-avatar";
 
 import { notify } from "@/components/feedback/notify";
 import { competitorOptionsAction } from "@/modules/competitors/actions";
@@ -311,6 +321,23 @@ export function PipelineBoard({
     );
   }
 
+  const ownerNames = new Map(result.owners.map((o) => [o.id, o.name]));
+  /** The card's ⋯ menu, as on the Leads board: move to another stage, or close it. */
+  function cardItems(card: BoardCard): MenuItem[] {
+    return [
+      ...openStages(stageConfig)
+        .filter((st) => st.stage !== card.stage)
+        .map((st) => ({
+          label: STAGE_LABEL[st.stage],
+          icon: ArrowRightLeft,
+          onSelect: () => void move(card, st.stage),
+        })),
+      "separator" as const,
+      { label: "Mark as won", icon: Trophy, onSelect: () => setClosing({ card, stage: WON }) },
+      { label: "Mark as lost", icon: XCircle, onSelect: () => setClosing({ card, stage: LOST }) },
+    ];
+  }
+
   const groups: FilterGroup[] = [
     {
       key: "owner",
@@ -407,32 +434,21 @@ export function PipelineBoard({
                 >
                   {columns.map((col) => (
                     <Column key={col.stage} stage={col.stage} label={STAGE_LABEL[col.stage]}>
-                      <div className="flex items-center justify-between px-1.5 pt-1">
-                        <h2 className="text-[15px] font-semibold">
-                          {STAGE_LABEL[col.stage]}
-                          <span
-                            data-testid="column-count"
-                            className="bg-card ml-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"
-                          >
-                            {col.count}
-                          </span>
-                        </h2>
+                      <header className="flex min-h-[30px] items-center gap-2 px-1.5 pb-1.5">
+                        <h2 className="text-[15px] font-semibold">{STAGE_LABEL[col.stage]}</h2>
+                        <span
+                          data-testid="column-count"
+                          className="bg-soft text-mute rounded-full px-2 py-px text-xs font-semibold tabular-nums"
+                        >
+                          {col.count}
+                        </span>
                         <span
                           data-testid="column-totals"
-                          className="text-mute text-xs tabular-nums"
+                          className="text-mute ml-auto text-[12.5px] whitespace-nowrap tabular-nums"
                         >
                           {fmt.valueCompact(col.total)} · w {fmt.valueCompact(col.weighted)}
                         </span>
-                      </div>
-                      <div
-                        aria-hidden
-                        className="bg-line mx-1.5 mt-0.5 mb-1 h-1 overflow-hidden rounded-[4px]"
-                      >
-                        <i
-                          className="bg-ink block h-full rounded-[4px] transition-[width] duration-500"
-                          style={{ width: `${Math.round(col.share * 100)}%` }}
-                        />
-                      </div>
+                      </header>
                       <div
                         data-testid="column-cards"
                         className="-mx-1 flex flex-1 flex-col gap-2 px-1 md:min-h-0 md:[scrollbar-width:thin] md:overflow-y-auto"
@@ -444,6 +460,8 @@ export function PipelineBoard({
                             movable={canMove(c)}
                             dragging={dragging === c.id}
                             selected={openView === c.id}
+                            ownerName={ownerNames.get(c.ownerId)}
+                            menu={canMove(c) ? cardItems(c) : null}
                             onOpen={() => setOpen(c.id)}
                             onKeyDown={(e) => {
                               focusId.current = c.id;
@@ -456,8 +474,9 @@ export function PipelineBoard({
                         <button
                           type="button"
                           onClick={() => setOpen("new", col.stage)}
-                          className="border-bar2 text-mute hover:border-ink hover:text-ink rounded-[16px] border-[1.5px] border-dashed p-2.5 text-[13px] transition-colors"
+                          className="text-mute hover:text-ink inline-flex items-center gap-1 self-start rounded-md px-1.5 pt-1 text-[13px] font-semibold transition-colors"
                         >
+                          <Plus aria-hidden className="size-3.5" />
                           {`Add ${w("deal", { lower: true })}`}
                         </button>
                       )}
@@ -665,9 +684,8 @@ function Column({
       ref={setNodeRef}
       aria-label={label}
       className={cn(
-        "flex min-h-[360px] snap-start flex-col gap-2 rounded-[22px] p-2.5 outline-2 -outline-offset-2 outline-transparent transition-colors outline-dashed md:min-h-0",
-        "bg-[color-mix(in_srgb,var(--card)_35%,transparent)]",
-        isOver && "outline-ink bg-[color-mix(in_srgb,var(--card)_50%,transparent)]",
+        "bg-card flex min-h-[360px] snap-start flex-col gap-2 rounded-[24px] px-3 pt-3.5 pb-3 transition-shadow md:min-h-0",
+        isOver && "shadow-[inset_0_0_0_2px_var(--ink)]",
       )}
     >
       {children}
@@ -680,6 +698,8 @@ function DealCard({
   movable,
   dragging,
   selected,
+  ownerName,
+  menu,
   onOpen,
   onKeyDown,
 }: {
@@ -687,6 +707,8 @@ function DealCard({
   movable: boolean;
   dragging: boolean;
   selected: boolean;
+  ownerName?: string;
+  menu: MenuItem[] | null;
   onOpen: () => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
 }) {
@@ -718,26 +740,55 @@ function DealCard({
       }}
       style={transform ? { transform: `translate(${transform.x}px, ${transform.y}px)` } : undefined}
       className={cn(
-        "bg-card focus-visible:outline-ink relative flex flex-col gap-2 rounded-[18px] px-3.5 py-3 transition-[box-shadow,opacity] select-none focus-visible:outline-2",
-        movable ? "cursor-grab" : "cursor-pointer",
-        selected && "outline-ink outline-2",
-        dragging
-          ? "z-10 opacity-35"
-          : "hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgb(0_0_0/0.07)]",
+        "bg-soft hover:bg-line focus-visible:outline-ink relative flex flex-col gap-2.5 rounded-2xl p-3 transition-[background-color,opacity] select-none focus-visible:outline-2",
+        movable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
+        selected && "shadow-[inset_0_0_0_2px_var(--ink)]",
+        dragging && "z-10 opacity-35",
       )}
     >
-      <span className="text-sm leading-tight font-semibold">{card.name}</span>
-      {/* a deal named after its company would say the same thing twice */}
-      {card.account !== card.name && <span className="text-mute text-xs">{card.account}</span>}
-      <span className="flex items-center justify-between">
-        {isScored(card.score) ? (
-          <GradeBadge grade={card.grade} score={card.score} />
-        ) : (
-          <Pill>Not scored</Pill>
+      <span className="flex items-start gap-2">
+        <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-[1.3] font-semibold">
+          {card.name}
+        </span>
+        {menu && (
+          // The menu is not a drag handle, and opening it must not open the deal.
+          <span
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <ActionMenu
+              title={`Move ${card.name}`}
+              items={menu}
+              trigger={
+                <button
+                  type="button"
+                  aria-label={`Move ${card.name}`}
+                  className="bg-card hover:bg-shell grid size-7 shrink-0 place-items-center rounded-full"
+                >
+                  <MoreHorizontal aria-hidden className="size-3.5" />
+                </button>
+              }
+            />
+          </span>
         )}
-        <span className="text-sm font-bold tabular-nums">{fmt.valueCompact(card.amount)}</span>
       </span>
-      <NextStepLine step={card.nextStep} />
+      <span className="text-mute -mt-1.5 truncate text-[12.5px]">
+        {/* a deal named after its company would say the same thing twice */}
+        {card.account !== card.name && `${card.account} · `}
+        <span className="text-ink font-semibold tabular-nums">{fmt.valueCompact(card.amount)}</span>
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+          {isScored(card.score) ? (
+            <GradeBadge grade={card.grade} score={card.score} />
+          ) : (
+            <Pill>Not scored</Pill>
+          )}
+          <NextStepLine step={card.nextStep} />
+        </span>
+        {ownerName && <EntityAvatar name={ownerName} size={24} className="bg-card" />}
+      </span>
     </div>
   );
 }
