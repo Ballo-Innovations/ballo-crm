@@ -38,7 +38,10 @@ export function ProspectorRun({
   const run = () =>
     start(async () => {
       setStep(0);
-      const timer = window.setInterval(() => setStep((s) => Math.min(s + 1, STEPS.length - 1)), 1800);
+      const timer = window.setInterval(
+        () => setStep((s) => Math.min(s + 1, STEPS.length - 1)),
+        1800,
+      );
       const res = await runProspectorNowAction();
       window.clearInterval(timer);
       if (!res.ok) return void notify.error(res.error.message);

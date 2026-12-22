@@ -32,10 +32,13 @@ export function LoadingVeil({
   loading,
   label,
   children,
+  fill = false,
 }: {
   loading: boolean;
   label: string;
   children: React.ReactNode;
+  /** Stretch to the parent's height (a flex column), e.g. a board that fills the screen. */
+  fill?: boolean;
 }) {
   const [shown, setShown] = useState(false);
   const [wasShown, setWasShown] = useState(false);
@@ -52,10 +55,11 @@ export function LoadingVeil({
   }, [loading]);
 
   return (
-    <div className="relative" aria-busy={loading}>
+    <div className={cn("relative", fill && "flex min-h-0 flex-1 flex-col")} aria-busy={loading}>
       <div
         className={cn(
           "transition-[filter,opacity] duration-[600ms]",
+          fill && "flex min-h-0 flex-1 flex-col",
           shown && "pointer-events-none opacity-50 blur-[7px] grayscale select-none",
           loading && !shown && "invisible",
           !loading && wasShown && "opacity-100",

@@ -5,13 +5,24 @@
  * and convert (E1-01, E1-02, E14-08). Split out of the list for the page review of 16 Dec 2026.
  */
 
-import { useIndustry, useOrganisationFieldWord, useWord } from "@/components/industry/industry-provider";
+import {
+  useIndustry,
+  useOrganisationFieldWord,
+  useWord,
+} from "@/components/industry/industry-provider";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Inbox, Mic, Phone } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { FilledNote, FormChecks, readFields, useFill } from "@/components/assist/form-assist";
-import { DropView, FORM_VIEW, InputViews, TalkView, useAssistFill, useSpeechSupported } from "@/components/assist/input-views";
+import {
+  DropView,
+  FORM_VIEW,
+  InputViews,
+  TalkView,
+  useAssistFill,
+  useSpeechSupported,
+} from "@/components/assist/input-views";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { DockedDrawer, DrawerActions } from "@/components/shared/docked-drawer";
@@ -29,13 +40,24 @@ import { leadHintsAction, readCardAction } from "@/modules/assist/actions";
 import { leadChecks } from "@/modules/assist/service";
 import { LEAD_FIELDS, type DuplicateHint, type LeadFields } from "@/modules/assist/types";
 import { formatPhone } from "@/modules/accounts/phone";
-import { convertLeadAction, createLeadAction, nurtureLeadAction, resumeLeadAction, updateLeadAction } from "@/modules/pipeline/actions";
+import {
+  convertLeadAction,
+  createLeadAction,
+  nurtureLeadAction,
+  resumeLeadAction,
+  updateLeadAction,
+} from "@/modules/pipeline/actions";
 import { canNurture, defaultRevisitDate } from "@/modules/pipeline/nurture";
 import { accountForConvert } from "@/modules/pipeline/service";
 import { CHANNEL_LABEL } from "@/modules/pipeline/intake/types";
 import { offeredSectors, sectorOptionLabel } from "@/modules/sectors/service";
 import type { SectorOption } from "@/modules/sectors/types";
-import { EDITABLE_LEAD_STATUSES, LEAD_STATUS_LABEL, LEAD_KIND_LABEL, type LeadRow } from "@/modules/pipeline/types";
+import {
+  EDITABLE_LEAD_STATUSES,
+  LEAD_STATUS_LABEL,
+  LEAD_KIND_LABEL,
+  type LeadRow,
+} from "@/modules/pipeline/types";
 
 import { CustomFieldInputs } from "@/components/customfields/custom-field-inputs";
 import { CustomFieldValues } from "@/components/customfields/custom-field-values";
@@ -829,7 +851,6 @@ function ConvertForm({
     </form>
   );
 }
-
 
 export type LeadState = LeadRow | null | "error";
 

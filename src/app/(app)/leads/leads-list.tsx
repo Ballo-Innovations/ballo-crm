@@ -475,13 +475,20 @@ export function LeadsList({
     );
   }
 
+  // Desktop board (page review): the toolbar and board fill the screen and each column scrolls
+  // its own cards, so scrolling past the tabs and campaigns leaves only the board in view. The
+  // height is the scroll area less the top bar and main's bottom padding (pb-24).
+  const boardFills = layout === "board" && columns && grandTotal > 0 && !(filtered && shown === 0);
   return (
-    <DockedSplit>
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <section className="bg-card rounded-card min-w-0 p-4 md:p-[26px]">{body}</section>
-        {layout === "board" && columns && grandTotal > 0 && !(filtered && shown === 0) && (
-          <LoadingVeil loading={pending} label={`Loading ${many}`}>
+    <DockedSplit
+      className={cn(boardFills && "md:h-[calc(100dvh-13.5rem)] md:min-h-[480px] md:shrink-0")}
+    >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+        <section className="bg-card rounded-card min-w-0 shrink-0 p-4 md:p-[26px]">{body}</section>
+        {boardFills && (
+          <LoadingVeil loading={pending} label={`Loading ${many}`} fill>
             <StatusBoard
+              fill
               board={columns}
               now={now}
               viewer={viewer}

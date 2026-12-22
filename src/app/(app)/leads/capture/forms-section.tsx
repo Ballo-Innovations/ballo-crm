@@ -606,7 +606,8 @@ function BrutusDraft({ onDraft }: { onDraft: (draft: FormDraft) => void }) {
       if (!res.ok) return void setError(res.error.fields?.purpose ?? res.error.message);
       setError(undefined);
       onDraft(res.data.draft);
-      if (res.data.source === "ai") notify.success("Brutus drafted your form. Check it, then save.");
+      if (res.data.source === "ai")
+        notify.success("Brutus drafted your form. Check it, then save.");
       else notify.info("Brutus isn't available, so we started from the closest template.");
     });
 
@@ -617,8 +618,8 @@ function BrutusDraft({ onDraft }: { onDraft: (draft: FormDraft) => void }) {
         Draft with Brutus (optional)
       </label>
       <p className="text-mute text-xs">
-        Say what the form is for. Brutus fills in the title, questions and thank-you text below,
-        and you check them before saving.
+        Say what the form is for. Brutus fills in the title, questions and thank-you text below, and
+        you check them before saving.
       </p>
       <textarea
         id={id}

@@ -11,7 +11,7 @@
   display: grid;
   grid-template-columns:
     22px minmax(200px, 1fr) 112px 108px 144px minmax(0, 132px) 116px
-    var(--custom-cols, ) 104px;
+    var(--custom-cols,) 104px;
   align-items: center;
   column-gap: 12px;
 }
@@ -210,7 +210,7 @@
   .row {
     grid-template-columns:
       22px minmax(200px, 1fr) 112px 108px 144px 116px
-      var(--custom-cols, ) 104px;
+      var(--custom-cols,) 104px;
   }
   .via {
     display: none;
@@ -223,7 +223,7 @@
   .row {
     grid-template-columns:
       22px minmax(180px, 1fr) 112px 108px 144px 44px
-      var(--custom-cols, ) 104px;
+      var(--custom-cols,) 104px;
   }
   .row [data-owner-name] {
     display: none;

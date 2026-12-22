@@ -145,7 +145,11 @@ export function RespondList({
       items.push({ label: "Mark as contacted", icon: Check, onSelect: () => markContacted(r) });
     }
     if (mayTake(viewer, r)) {
-      items.push({ label: "Assign to me", icon: UserPlus, onSelect: () => assign(r, viewer.id, null) });
+      items.push({
+        label: "Assign to me",
+        icon: UserPlus,
+        onSelect: () => assign(r, viewer.id, null),
+      });
     }
     return items;
   }
@@ -155,7 +159,9 @@ export function RespondList({
       className={s.list}
       style={
         custom.length
-          ? ({ "--custom-cols": `repeat(${custom.length}, minmax(0, 140px))` } as React.CSSProperties)
+          ? ({
+              "--custom-cols": `repeat(${custom.length}, minmax(0, 140px))`,
+            } as React.CSSProperties)
           : undefined
       }
     >
@@ -164,11 +170,20 @@ export function RespondList({
           <KitCheckbox
             checked={all ? true : "indeterminate"}
             onChange={() => setTicked(all ? new Set() : new Set(rows.map((r) => r.id)))}
-            label={all ? "Clear the selection" : `Select all ${w("lead", { plural: true, lower: true })} on this page`}
+            label={
+              all
+                ? "Clear the selection"
+                : `Select all ${w("lead", { plural: true, lower: true })} on this page`
+            }
           />
           <b className="mr-1.5 ml-1 text-sm">{picked.length} selected</b>
           {canEdit && (
-            <AppButton size="sm" variant="tertiary" icon={UserPlus} onClick={() => bulk("assign_me")}>
+            <AppButton
+              size="sm"
+              variant="tertiary"
+              icon={UserPlus}
+              onClick={() => bulk("assign_me")}
+            >
               Assign to me
             </AppButton>
           )}
@@ -396,9 +411,7 @@ function SequenceDialog({
   onDone: () => void;
 }) {
   const w = useWord();
-  const [sequences, setSequences] = useState<{ id: string; name: string }[] | "error" | null>(
-    null,
-  );
+  const [sequences, setSequences] = useState<{ id: string; name: string }[] | "error" | null>(null);
   const [sequenceId, setSequenceId] = useState("");
   const [busy, startBusy] = useTransition();
   useEffect(() => {
@@ -458,7 +471,9 @@ function SequenceDialog({
               key={q.id}
               className={cn(
                 "flex cursor-pointer items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-sm transition-colors",
-                sequenceId === q.id ? "border-ink bg-soft font-semibold" : "border-line hover:border-ink",
+                sequenceId === q.id
+                  ? "border-ink bg-soft font-semibold"
+                  : "border-line hover:border-ink",
               )}
             >
               <input
