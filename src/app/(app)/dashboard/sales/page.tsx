@@ -177,8 +177,8 @@ export default async function SalesDashboardPage({
         </div>
       </section>
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="grid min-w-0 grid-cols-1 gap-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex min-w-0 flex-col gap-4 [&>*:last-child]:flex-1">
           <section aria-labelledby="stages-h" className={card}>
             <CardHead
               id="stages-h"
@@ -262,7 +262,7 @@ export default async function SalesDashboardPage({
           </section>
         </div>
 
-        <div className="grid min-w-0 grid-cols-1 gap-4">
+        <div className="flex min-w-0 flex-col gap-4 [&>*:last-child]:flex-1">
           <section aria-labelledby="leaders-h" className={card}>
             <CardHead
               id="leaders-h"

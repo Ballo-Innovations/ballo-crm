@@ -718,7 +718,7 @@ function CoverageSection({
         )}
       </section>
       {(lib.competitorsOn || gaps) && (
-        <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2 [&>*]:h-full">
           {lib.competitorsOn && <BattlecardsCard lib={lib} onOpen={onOpen} onRefresh={onRefresh} />}
           {gaps}
         </div>

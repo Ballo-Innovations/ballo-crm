@@ -153,7 +153,7 @@ export default async function IntelligencePage({
         />
         <div
           className={cn(
-            "grid grid-cols-1 items-start gap-4",
+            "grid grid-cols-1 gap-4",
             competitorsOn && "lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]",
           )}
         >
@@ -166,7 +166,7 @@ export default async function IntelligencePage({
             params={params}
             words={words}
           />
-          {competitorCards && <div className="flex min-w-0 flex-col gap-4">{competitorCards}</div>}
+          {competitorCards && <div className="flex min-w-0 flex-col gap-4 [&>*:last-child]:flex-1">{competitorCards}</div>}
         </div>
       </>
     );
