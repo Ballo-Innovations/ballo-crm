@@ -138,7 +138,6 @@ export function KitDemo() {
   return (
     <>
       <div>
-        <h1 className="text-[26px] font-semibold tracking-tight">Component kit</h1>
         <p className="text-mute text-[15px]">
           Shared components (E0-08) with sample data. Press ⌘K for the command palette.
         </p>

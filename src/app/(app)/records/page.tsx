@@ -23,7 +23,7 @@ export default async function RecordsPage() {
   const admin = can(user, "admin.manage");
   return (
     <section className="bg-card rounded-card flex flex-col items-start gap-3 p-4 md:p-[26px]">
-      <h1 className="text-[26px] font-bold tracking-tight">Records</h1>
+      <h2 className="text-lg font-semibold">No record types yet</h2>
       <p className="text-mute max-w-[560px] text-[15px]">
         {admin
           ? "Your organisation has no record types of its own yet. Add one for anything particular to your work, such as policies, properties, plots or shipments."

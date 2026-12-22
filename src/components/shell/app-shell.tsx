@@ -77,6 +77,21 @@ function openModal(): boolean {
   );
 }
 
+/** Pages that are not in the side menu but still carry a plain page name in the top bar. */
+const TITLES_OUTSIDE_MENU: Record<string, string> = {
+  "/reports": "Reports",
+  "/automations": "Automations",
+  "/records": "Records",
+  "/kit": "Component kit",
+};
+
+function pageTitleOutsideMenu(pathname: string): string | null {
+  const hit = Object.keys(TITLES_OUTSIDE_MENU).find(
+    (path) => pathname === path || pathname.startsWith(path + "/"),
+  );
+  return hit ? TITLES_OUTSIDE_MENU[hit] : null;
+}
+
 export function AppShell({
   user,
   organisation,
@@ -108,6 +123,9 @@ export function AppShell({
   const [brutusOpen, setBrutusOpen] = useState(false);
   const openBrutus = useCallback(() => setBrutusOpen(true), []);
   const openSearch = () => setSearchOpen(true);
+  // The page's name sits where the search bar was; search is a button beside My tasks.
+  const pageTitle = activeItem?.title ?? pageTitleOutsideMenu(pathname);
+  const searchLabel = `Search ${word(industry.vocabulary, "account", { plural: true, lower: true })}, ${word(industry.vocabulary, "lead", { plural: true, lower: true })}, ${word(industry.vocabulary, "deal", { plural: true, lower: true })}`;
 
   useEffect(() => {
     try {
@@ -348,7 +366,7 @@ export function AppShell({
 
         <div className="flex min-w-0 flex-1 p-2 md:py-4 md:pr-4 md:pl-0">
           <div className="bg-main md:rounded-panel flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl">
-            <header className="flex flex-wrap items-center gap-2 px-3 pt-3 pb-1 md:flex-nowrap md:gap-3 md:px-7 md:pt-5">
+            <header className="flex items-center gap-2 px-3 pt-3 pb-1 md:gap-3 md:px-7 md:pt-5">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
@@ -357,24 +375,26 @@ export function AppShell({
               >
                 <Menu className="size-[18px]" />
               </button>
-              <span className="text-lg font-bold md:hidden">{siteConfig.name}</span>
+              {pageTitle ? (
+                <h1 className="min-w-0 flex-1 truncate text-xl font-bold tracking-tight md:text-[26px]">
+                  {pageTitle}
+                </h1>
+              ) : (
+                <span className="text-lg font-bold md:hidden">{siteConfig.name}</span>
+              )}
 
-              <button
-                type="button"
-                onClick={openSearch}
-                className="bg-card text-mute order-last flex h-11 w-full items-center gap-2.5 rounded-2xl px-3.5 text-left text-[15px] md:order-none md:max-w-[520px] md:flex-1"
-              >
-                <Search className="size-[17px]" />
-                <span className="flex-1 truncate">
-                  {`Search ${word(industry.vocabulary, "account", { plural: true, lower: true })}, ${word(industry.vocabulary, "lead", { plural: true, lower: true })}, ${word(industry.vocabulary, "deal", { plural: true, lower: true })}…`}
-                </span>
-                <kbd className="border-line bg-soft hidden rounded-md border px-1.5 py-0.5 font-sans text-xs md:inline">
-                  ⌘K
-                </kbd>
-              </button>
-
-              <div className="ml-auto flex items-center gap-1.5 md:gap-2">
+              <div className="ml-auto flex shrink-0 items-center gap-1.5 md:gap-2">
                 <QuickAdd role={user.role} />
+                <button
+                  type="button"
+                  onClick={openSearch}
+                  aria-label={searchLabel}
+                  title={`${searchLabel} (⌘K)`}
+                  data-testid="open-search"
+                  className="bg-card hover:bg-line grid size-11 place-items-center rounded-full transition-colors"
+                >
+                  <Search className="size-[18px]" />
+                </button>
                 {can(user, "records.view") && <TasksButton />}
                 {/* E21-19: keeps the offline copy fresh; shows only when something waits. */}
                 <Suspense fallback={null}>
@@ -385,7 +405,8 @@ export function AppShell({
                     nav.some((item) => item.href === "/intelligence") ? "/intelligence" : null
                   }
                 />
-                <div className="bg-card grid size-11 place-items-center rounded-full">
+                {/* Phones: the theme switch is in search (⌘K), so the bar stays on one line. */}
+                <div className="bg-card hidden size-11 place-items-center rounded-full md:grid">
                   <ThemeToggle />
                 </div>
               </div>
