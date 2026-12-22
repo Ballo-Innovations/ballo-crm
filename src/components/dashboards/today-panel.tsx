@@ -97,7 +97,7 @@ export async function TodayColumns({ user }: { user: SessionUser }) {
           stopped coming.
         </p>
         {people.length ? (
-          <ol className="divide-line flex flex-col divide-y">
+          <ol className="divide-line flex max-h-[560px] flex-col divide-y overflow-y-auto overscroll-contain pr-1">
             {people.map((p) => {
               const done = today?.contacted.has(p.id);
               return (

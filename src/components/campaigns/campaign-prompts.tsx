@@ -68,7 +68,7 @@ export async function TodayList({ user }: { user: SessionUser }) {
       <p className="text-mute text-sm">
         Ranked by what is most urgent: renewals, deals closing, customers at risk, new leads.
       </p>
-      <ol className="flex flex-col gap-1.5">
+      <ol className="flex max-h-[560px] flex-col gap-1.5 overflow-y-auto overscroll-contain pr-1">
         {people.map((p) => (
           <li key={p.id}>
             <Link
