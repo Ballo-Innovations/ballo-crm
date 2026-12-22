@@ -37,7 +37,7 @@ export function KpiCard({
     </>
   );
   const cls =
-    "bg-card rounded-kpi ease-ballo relative block px-2 py-[22px] text-center transition-[transform,box-shadow] duration-200 hover:-translate-y-[3px] hover:shadow-[0_12px_24px_rgb(0_0_0/0.07)]";
+    "bg-card rounded-kpi ease-ballo relative block h-full px-2 py-[22px] text-center transition-[transform,box-shadow] duration-200 hover:-translate-y-[3px] hover:shadow-[0_12px_24px_rgb(0_0_0/0.07)]";
   return href ? (
     <Link href={href} className={cls}>
       {body}
