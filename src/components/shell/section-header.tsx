@@ -15,14 +15,14 @@ import { matchTab, tabsFor } from "./section-tabs";
  * A menu item's tabs and the page's own controls on one row. The page's name is in the top bar
  * (AppShell), where the search bar used to be. Tabs come from the menu item (Dashboard:
  * Executive, Sales, Forecast, Insights) and the current one from the URL; a page may pass its
- * own tabs (Leads) or "none" when it puts `SectionTabs` on its own toolbar row (Pipeline).
+ * own tabs (Leads).
  */
 export function SectionHeader({
   actions,
   tabs: placeTabs = "below",
 }: {
   actions?: React.ReactNode;
-  tabs?: "below" | "none" | React.ReactNode;
+  tabs?: React.ReactNode;
 }) {
   const pathname = usePathname();
   const search = useSearchParams();
@@ -38,7 +38,7 @@ export function SectionHeader({
   const match = matchTab(pathname, search, nav);
   if (!match) return null;
   const tabs = tabsFor(match.item, role);
-  const ownTabs = placeTabs !== "below" && placeTabs !== "none" ? placeTabs : null;
+  const ownTabs = placeTabs !== "below" ? placeTabs : null;
   const menuTabs = placeTabs === "below" && tabs.length > 1;
   if (!ownTabs && !menuTabs && !actions) return null;
   return (
@@ -47,25 +47,6 @@ export function SectionHeader({
         (menuTabs && <TabNav title={match.item.title} tabs={tabs} current={match.tab?.href} />)}
       {actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
-  );
-}
-
-/** The menu item's tabs on their own, for a page that places them in its toolbar row. */
-export function SectionTabs() {
-  const pathname = usePathname();
-  const search = useSearchParams();
-  const role = useRole();
-  const industry = useIndustry();
-  const nav = localiseNav(
-    primaryNav,
-    industry.vocabulary,
-    industry.disabledFeatures,
-    industry.recordTypes,
-  );
-  const match = matchTab(pathname, search, nav);
-  if (!match) return null;
-  return (
-    <TabNav title={match.item.title} tabs={tabsFor(match.item, role)} current={match.tab?.href} />
   );
 }
 
