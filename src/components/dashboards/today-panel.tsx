@@ -84,10 +84,10 @@ export async function TodayColumns({ user }: { user: SessionUser }) {
   const max = ranked[0]?.count ?? 1;
 
   return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <section
         aria-labelledby="today-h"
-        className="bg-card rounded-card flex scroll-mt-4 flex-col gap-1 p-4 md:p-[26px]"
+        className="bg-card rounded-card flex scroll-mt-4 flex-col gap-1 p-4 md:p-[26px] lg:h-[680px]"
       >
         <h2 id="today-h" className="text-lg font-semibold">
           People to contact today
@@ -97,7 +97,7 @@ export async function TodayColumns({ user }: { user: SessionUser }) {
           stopped coming.
         </p>
         {people.length ? (
-          <ol className="divide-line -mx-2 flex max-h-[560px] flex-col divide-y overflow-y-auto overscroll-contain px-2 pe-3">
+          <ol className="divide-line -mx-2 flex max-h-[560px] min-h-0 flex-col lg:max-h-none lg:flex-1 divide-y overflow-y-auto overscroll-contain px-2 pe-3">
             {people.map((p) => {
               const done = today?.contacted.has(p.id);
               return (
@@ -155,7 +155,7 @@ export async function TodayColumns({ user }: { user: SessionUser }) {
       <section
         aria-labelledby="campaigns-h"
         data-testid="campaign-prompts"
-        className="bg-card rounded-card flex flex-col gap-1 p-4 md:p-[26px]"
+        className="bg-card rounded-card flex flex-col gap-1 p-4 md:p-[26px] lg:h-[680px]"
       >
         <div className="flex items-baseline justify-between gap-2">
           <h2 id="campaigns-h" className="text-lg font-semibold">
@@ -166,7 +166,7 @@ export async function TodayColumns({ user }: { user: SessionUser }) {
           </Link>
         </div>
         {ranked.length ? (
-          <ol className="-mx-2 mt-2 flex max-h-[560px] flex-col gap-1 overflow-y-auto overscroll-contain px-2 pe-3">
+          <ol className="-mx-2 mt-2 flex max-h-[560px] min-h-0 flex-col lg:max-h-none lg:flex-1 gap-1 overflow-y-auto overscroll-contain px-2 pe-3">
             {ranked.map((c) => (
               <li key={c.key}>
                 <Link
