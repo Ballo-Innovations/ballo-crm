@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { Info, Search } from "lucide-react";
 
 import { AppButton } from "@/components/shared/app-button";
-import { CompassMark } from "@/components/shared/compass-mark";
 import { cn } from "@/lib/utils";
 
 /**
@@ -12,13 +11,13 @@ import { cn } from "@/lib/utils";
  * Every list and page has all five: loaded, loading, empty, no results, error.
  */
 
-/** Black loader pill: white circle with the compass "finding north" and a short message. */
+/**
+ * Loading message for screen readers only. Pages show plain ghost rows while they load,
+ * like the dashboard; there is no visible loader pill.
+ */
 export function LoaderPill({ label }: { label: string }) {
   return (
-    <span className="bg-ink text-shell flex items-center gap-2.5 rounded-full py-1.5 pr-4 pl-1.5 text-sm font-medium shadow-[0_10px_30px_rgb(0_0_0/0.18)]">
-      <span className="bg-shell text-ink grid size-[30px] place-items-center rounded-full">
-        <CompassMark className="size-[18px]" motion="spin" />
-      </span>
+    <span role="status" className="sr-only">
       {label}
     </span>
   );
@@ -65,7 +64,7 @@ export function LoadingVeil({
         {children}
       </div>
       {shown && (
-        <div className="absolute inset-0 z-[4] grid place-items-center" role="status">
+        <div className="absolute inset-0 z-[4] grid place-items-center">
           <LoaderPill label={label} />
         </div>
       )}
