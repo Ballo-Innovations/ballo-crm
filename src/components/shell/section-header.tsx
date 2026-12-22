@@ -12,23 +12,23 @@ import { useRole } from "./role-context";
 import { matchTab, tabsFor } from "./section-tabs";
 
 /**
- * A page's title and its menu item's tabs (Dashboard: Executive, Sales, Forecast, Insights).
- * The title is the menu item's name and the current tab comes from the URL, so every page of
- * the item renders the same header. `actions` sit on the title's row (Focus List, Renewals).
+ * A menu item's tabs and the page's own controls on one row. The page's name is in the top bar
+ * (AppShell), where the search bar used to be. Tabs come from the menu item (Dashboard:
+ * Executive, Sales, Forecast, Insights) and the current one from the URL; a page may pass its
+ * own tabs (Leads) or "none" when it puts `SectionTabs` on its own toolbar row (Pipeline).
  */
 export function SectionHeader({
   actions,
   tabs: placeTabs = "below",
 }: {
   actions?: React.ReactNode;
-  /** "none" when the page puts `SectionTabs` on its own toolbar row (Pipeline). */
-  tabs?: "below" | "none";
+  tabs?: "below" | "none" | React.ReactNode;
 }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const role = useRole();
   const industry = useIndustry();
-  // E20-04: the title and tabs in the organisation's words, without switched-off features.
+  // E20-04: the tabs in the organisation's words, without switched-off features.
   const nav = localiseNav(
     primaryNav,
     industry.vocabulary,
@@ -38,15 +38,14 @@ export function SectionHeader({
   const match = matchTab(pathname, search, nav);
   if (!match) return null;
   const tabs = tabsFor(match.item, role);
+  const ownTabs = placeTabs !== "below" && placeTabs !== "none" ? placeTabs : null;
+  const menuTabs = placeTabs === "below" && tabs.length > 1;
+  if (!ownTabs && !menuTabs && !actions) return null;
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[26px] font-bold tracking-tight">{match.item.title}</h1>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-      </div>
-      {placeTabs === "below" && (
-        <TabNav title={match.item.title} tabs={tabs} current={match.tab?.href} />
-      )}
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {ownTabs ??
+        (menuTabs && <TabNav title={match.item.title} tabs={tabs} current={match.tab?.href} />)}
+      {actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

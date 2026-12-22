@@ -69,8 +69,10 @@ export default async function LeadsPage({
     const section = sections.find((s) => s === raw.section) ?? (sections[0] as CaptureSection);
     return (
       <>
-        <SectionHeader actions={<PageSettings user={user} page="/leads" raw={raw} />} />
-        <LeadsTabs view="capture" suggested={suggestedCount} />
+        <SectionHeader
+          tabs={<LeadsTabs view="capture" suggested={suggestedCount} />}
+          actions={<PageSettings user={user} page="/leads" raw={raw} />}
+        />
         <CaptureView
           user={user}
           section={section}
@@ -86,8 +88,10 @@ export default async function LeadsPage({
     const entity = raw.dt === "contacts" ? "CONTACT" : raw.dt === "accounts" ? "ACCOUNT" : "LEAD";
     return (
       <>
-        <SectionHeader actions={<PageSettings user={user} page="/leads" raw={raw} />} />
-        <LeadsTabs view="duplicates" suggested={suggestedCount} />
+        <SectionHeader
+          tabs={<LeadsTabs view="duplicates" suggested={suggestedCount} />}
+          actions={<PageSettings user={user} page="/leads" raw={raw} />}
+        />
         <DuplicatesTab view={await listDuplicates(user, entity).catch(() => "error" as const)} />
       </>
     );
@@ -103,8 +107,10 @@ export default async function LeadsPage({
     ]);
     return (
       <>
-        <SectionHeader actions={<PageSettings user={user} page="/leads" raw={raw} />} />
-        <LeadsTabs view={params.view} suggested={suggestedCount} />
+        <SectionHeader
+          tabs={<LeadsTabs view={params.view} suggested={suggestedCount} />}
+          actions={<PageSettings user={user} page="/leads" raw={raw} />}
+        />
         {params.view === "suggested" && (
           <Suspense fallback={null}>
             <ProspectorStrip user={user} />
@@ -130,7 +136,9 @@ export default async function LeadsPage({
   const now = new Date();
   const [result, board, summary, lead] = await Promise.all([
     layout === "list"
-      ? listLeads(team.user, { ...params, sort: leadPageSort(params) }).catch(() => "error" as const)
+      ? listLeads(team.user, { ...params, sort: leadPageSort(params) }).catch(
+          () => "error" as const,
+        )
       : null,
     layout === "board"
       ? listLeadBoard(team.user, params, { reviews }, now).catch(() => "error" as const)
@@ -156,6 +164,7 @@ export default async function LeadsPage({
   return (
     <>
       <SectionHeader
+        tabs={reviews ? <LeadsTabs view="all" suggested={suggestedCount} /> : undefined}
         actions={
           <div className="flex items-center gap-2">
             <TeamPicker teams={user.role === "REP" ? [] : team.teams} value={team.teamId} />
@@ -170,7 +179,6 @@ export default async function LeadsPage({
           title="Lead campaigns"
         />
       </Suspense>
-      {reviews && <LeadsTabs view="all" suggested={suggestedCount} />}
       <LeadsList
         layout={layout}
         params={params}

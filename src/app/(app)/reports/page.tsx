@@ -40,7 +40,6 @@ export default async function ReportsPage({
 
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Reports</h1>
       <ReportsWorkspace
         key={open?.id ?? "new"}
         reports={reports}

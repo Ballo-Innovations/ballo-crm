@@ -29,8 +29,7 @@ export default async function AutomationsPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <h1 className="text-[26px] font-bold tracking-tight">Automations</h1>
+      <div className="flex flex-wrap items-end justify-end gap-2">
         <Link href="/templates" className="text-mute hover:text-ink text-sm underline">
           Message templates
         </Link>
