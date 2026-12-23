@@ -26,7 +26,7 @@ esac
 
 target="${DEPLOY_SSH:-balloads_dev_staging}"
 cmd="${DEPLOY_CMD-ballocrm}"
-remote() { ssh -o ConnectTimeout=20 "$target" "${cmd:+$cmd }$env $*"; }
+remote() { ssh -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=20 "$target" "${cmd:+$cmd }$env $*"; }
 
 git fetch --quiet origin
 [ -n "$ref" ] || ref="origin/$env"
