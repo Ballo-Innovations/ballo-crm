@@ -49,6 +49,7 @@ import { BulkBar } from "./bulk-bar";
 import { AccountDrawer, type OverviewState } from "./account-drawer";
 import { AccountForm } from "./account-form";
 import { PersonForm } from "./person-form";
+import { StatusMenu } from "@/components/shared/status-menu";
 import { cn } from "@/lib/utils";
 import type { AccountDeal, RecommendationCard } from "@/modules/intelligence/types";
 
@@ -356,310 +357,309 @@ export function AccountsList({
 
   return (
     <DockedSplit>
-      <section className="bg-card rounded-card min-w-0 flex-1 p-4 md:p-[26px]">
-        {result.grandTotal === 0 ? (
-          <EmptyState
-            title={`No ${w("account", { plural: true, lower: true })} yet`}
-            text={
-              canCreateDeal
-                ? `Add one, or convert a qualified ${w("lead", { lower: true })} into one.`
-                : `${w("account", { plural: true })} you or your team own will show here.`
-            }
-            actions={
-              canCreateDeal ? (
-                <>
-                  {newButtons("hero")}
-                  <AppButton
-                    variant="secondary"
-                    icon={Plus}
-                    onClick={() => router.push("/leads?view=capture")}
-                  >
-                    {`Add ${withArticle(w("lead", { lower: true }))}`}
-                  </AppButton>
-                </>
-              ) : null
-            }
-          />
-        ) : (
-          <div className="flex flex-col gap-4">
-            {serves === "BOTH" && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {serves === "BOTH" ? (
-                  <div
-                    role="tablist"
-                    aria-label="Show"
-                    className="bg-soft flex gap-1 rounded-full p-1"
-                    data-testid="kind-tabs"
-                  >
-                    {(
-                      [
-                        [undefined, "All"],
-                        ["ORGANISATION", w("account", { plural: true })],
-                        ["PERSON", w("contact", { plural: true })],
-                      ] as const
-                    ).map(([kind, label]) => (
-                      <button
-                        key={label}
-                        type="button"
-                        role="tab"
-                        aria-selected={view.kind === kind}
-                        onClick={() => go({ kind })}
-                        className={cn(
-                          "h-8 rounded-full px-3.5 text-sm font-semibold transition-colors",
-                          view.kind === kind ? "bg-ink text-shell" : "hover:bg-line",
-                        )}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            )}
-            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Account totals">
-              {[
-                {
-                  icon: Wallet,
-                  value: result.summary.arr,
-                  label: "Total ARR",
-                  note: `${result.summary.accounts} ${w("account", { plural: result.summary.accounts !== 1, lower: true })}`,
-                  highlight: true,
-                },
-                {
-                  icon: Activity,
-                  value: result.summary.pipeline,
-                  label: "Open pipeline",
-                  note: `${result.summary.withPipeline} with open deals`,
-                },
-                {
-                  icon: TriangleAlert,
-                  value: result.summary.atRiskArr,
-                  label: "ARR at risk",
-                  note: `${result.summary.atRisk} at risk`,
-                  lifecycle: "AT_RISK" as const,
-                },
-              ].map((k) => (
-                <div
-                  key={k.label}
-                  className="bg-soft flex min-w-0 flex-col gap-1 rounded-[18px] p-3 md:flex-row md:items-center md:gap-3 md:p-4"
-                >
-                  {/*
-                    Page review: the highlighted figure's icon is ink, since the hero New button
-                    in the same card is its one lime element.
-                  */}
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "hidden size-9 shrink-0 place-items-center rounded-full md:grid",
-                      k.highlight ? "bg-ink text-shell" : "bg-card",
-                    )}
-                  >
-                    <k.icon className="size-[18px]" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-lg font-bold tabular-nums md:text-[22px]">
-                      {k.lifecycle ? (
-                        <button
-                          type="button"
-                          onClick={() => go({ lifecycle: [k.lifecycle] })}
-                          className="hover:underline"
-                        >
-                          <Money ngwee={k.value} />
-                        </button>
-                      ) : (
-                        <Money ngwee={k.value} />
-                      )}
-                    </p>
-                    <p className="text-xs leading-tight opacity-75">
-                      {k.label}
-                      <span className="block">{k.note}</span>
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <FilterBar
-              searchLabel={`Search ${w("account", { plural: true, lower: true })}`}
-              searchPlaceholder={`Search ${w("account", { plural: true, lower: true })}`}
-              search={view.q}
-              onSearchChange={(q) => go({ q })}
-              groups={[
-                ...groups(sectors, vocabulary.labels).map((g) =>
-                  g.key === "sector" ? { ...g, label: w("sector") } : g,
-                ),
-                ...customFilterGroups(cfDefs),
-              ]}
-              selected={{
-                sector: view.sector,
-                tier: view.tier,
-                ...customSelected(view.cf),
-              }}
-              onSelectedChange={(key, values) => {
-                const cf = nextCustomFilter(view.cf, key, values);
-                go(cf ? { cf } : { [key]: values });
-              }}
-              shown={result.total}
-              total={result.grandTotal}
-              onClearAll={clearAll}
-              compact
-              leading={
-                <div
-                  role="tablist"
-                  aria-label="Lifecycle"
-                  className="-mx-1 flex max-w-full gap-1.5 overflow-x-auto px-1 pb-0.5 lg:mx-0 lg:px-0 lg:pb-0"
-                >
-                  {([undefined, ...LIFECYCLES] as const).map((l) => {
-                    const on = l
-                      ? view.lifecycle.length === 1 && view.lifecycle[0] === l
-                      : view.lifecycle.length === 0;
-                    const count = l ? result.summary.counts[l] : result.summary.accounts;
-                    return (
-                      <button
-                        key={l ?? "all"}
-                        type="button"
-                        role="tab"
-                        aria-selected={on}
-                        onClick={() => go({ lifecycle: l ? [l] : [] })}
-                        className={cn(
-                          "flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap transition-colors",
-                          on ? "bg-ink text-shell" : "bg-soft hover:bg-line",
-                        )}
-                      >
-                        {l ? vocabulary.labels.lifecycle[l] : "All"}
-                        <span
-                          className={cn("text-xs tabular-nums", on ? "opacity-70" : "text-mute")}
-                        >
-                          {count}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              }
-            >
-              <label className="bg-soft flex h-10 items-center gap-1.5 rounded-full pr-2 pl-3.5 text-sm md:hidden">
-                <span className="text-mute">Sort</span>
-                <select
-                  aria-label="Sort by"
-                  value={`${view.dir === "desc" ? "-" : ""}${view.sort}`}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    const desc = v.startsWith("-");
-                    go({
-                      sort: (desc ? v.slice(1) : v) as AccountSortKey,
-                      dir: desc ? "desc" : "asc",
-                    });
-                  }}
-                  className="max-w-[44vw] truncate bg-transparent font-semibold outline-none"
-                >
-                  {PHONE_SORTS.map((s) => (
-                    <option key={s.value} value={s.value}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <CustomColumnsPicker
-                defs={cfDefs}
-                selected={view.cols ?? []}
-                onChange={(cols) => go({ cols }, true)}
-              />
-              <ExportCsvButton entity="accounts" query={listParamsToQuery(view)} iconOnly />
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        {result.grandTotal > 0 && (
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Account totals">
+            {[
+              {
+                icon: Wallet,
+                value: result.summary.arr,
+                label: "Total ARR",
+                note: `${result.summary.accounts} ${w("account", { plural: result.summary.accounts !== 1, lower: true })}`,
+                highlight: true,
+              },
+              {
+                icon: Activity,
+                value: result.summary.pipeline,
+                label: "Open pipeline",
+                note: `${result.summary.withPipeline} with open deals`,
+              },
+              {
+                icon: TriangleAlert,
+                value: result.summary.atRiskArr,
+                label: "ARR at risk",
+                note: `${result.summary.atRisk} at risk`,
+                lifecycle: "AT_RISK" as const,
+              },
+            ].map((k) => (
               <div
-                role="group"
-                aria-label="Show as"
-                className="bg-soft flex h-10 shrink-0 items-center rounded-full p-1"
+                key={k.label}
+                className="bg-card rounded-card flex min-w-0 flex-col gap-1 p-3 md:flex-row md:items-center md:gap-3 md:p-4"
               >
-                {(
-                  [
-                    ["list", "List", List],
-                    ["cards", "Cards", LayoutGrid],
-                  ] as const
-                ).map(([key, label, Icon]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={shownView === key}
-                    aria-label={label}
-                    title={label}
-                    onClick={() => setViewMode(key)}
-                    className={cn(
-                      "inline-flex h-8 w-9 items-center justify-center rounded-full transition-colors",
-                      shownView === key
-                        ? "bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]"
-                        : "text-mute hover:text-ink",
+                {/*
+                Page review: the highlighted figure's icon is ink, since the hero New button
+                in the same card is its one lime element.
+              */}
+                <span
+                  aria-hidden
+                  className={cn(
+                    "hidden size-9 shrink-0 place-items-center rounded-full md:grid",
+                    k.highlight ? "bg-ink text-shell" : "bg-soft",
+                  )}
+                >
+                  <k.icon className="size-[18px]" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-lg font-bold tabular-nums md:text-[22px]">
+                    {k.lifecycle ? (
+                      <button
+                        type="button"
+                        onClick={() => go({ lifecycle: [k.lifecycle] })}
+                        className="hover:underline"
+                      >
+                        <Money ngwee={k.value} />
+                      </button>
+                    ) : (
+                      <Money ngwee={k.value} />
                     )}
-                  >
-                    <Icon aria-hidden className="size-4" />
-                  </button>
-                ))}
+                  </p>
+                  <p className="text-xs leading-tight opacity-75">
+                    {k.label}
+                    <span className="block">{k.note}</span>
+                  </p>
+                </div>
               </div>
-              {canCreateDeal && newButtons("hero")}
-            </FilterBar>
-
-            {selected.size > 0 && (
-              <BulkBar
-                ids={[...selected]}
-                arr={selectedArr}
-                owners={assignOwners}
-                canAssign={canAssign}
-                onClear={() => setPicked(new Set())}
-                onDone={() => {
-                  setPicked(new Set());
-                  router.refresh();
-                }}
-              />
-            )}
-
-            <LoadingVeil loading={pending} label="Loading accounts">
-              {result.total === 0 ? (
-                <NoResults
-                  title={`No ${w("account", { plural: true, lower: true })} match`}
-                  text={
-                    params.q
-                      ? `Nothing matches "${params.q}" with these filters. Check the spelling or try a company or contact name.`
-                      : "No account matches these filters."
-                  }
-                  onClear={clearAll}
-                />
-              ) : shownView === "cards" ? (
-                <AccountCards
-                  rows={result.rows}
-                  labels={vocabulary.labels}
-                  openId={openView}
-                  onOpen={(id) => router.push(`/accounts/${id}`)}
-                  selected={selected}
-                  onToggle={togglePick}
-                />
-              ) : (
-                <DataTable
-                  selected={selected}
-                  onSelectedChange={setPicked}
-                  label="Accounts"
-                  rows={result.rows}
-                  columns={[
-                    { ...COLUMNS(vocabulary.labels)[0], header: w("account") },
-                    ...COLUMNS(vocabulary.labels).slice(1),
-                    ...customColumns<AccountRow>(cfDefs, view.cols),
-                  ]}
-                  getRowId={(r) => r.id}
-                  openId={openView}
-                  onRowClick={(r) => router.push(`/accounts/${r.id}`)}
-                  compact={!!openView}
-                  sort={{ key: view.sort, dir: view.dir }}
-                  onSortChange={(key) => go(toggleSort(view, key as AccountSortKey))}
-                />
-              )}
-            </LoadingVeil>
-
-            <Pagination
-              page={result.page}
-              pageCount={result.pageCount}
-              onPageChange={(page) => go({ page }, true)}
-            />
+            ))}
           </div>
         )}
-      </section>
+        {result.grandTotal === 0 ? (
+          <section className="bg-card rounded-card p-4 md:p-[26px]">
+            <EmptyState
+              title={`No ${w("account", { plural: true, lower: true })} yet`}
+              text={
+                canCreateDeal
+                  ? `Add one, or convert a qualified ${w("lead", { lower: true })} into one.`
+                  : `${w("account", { plural: true })} you or your team own will show here.`
+              }
+              actions={
+                canCreateDeal ? (
+                  <>
+                    {newButtons("hero")}
+                    <AppButton
+                      variant="secondary"
+                      icon={Plus}
+                      onClick={() => router.push("/leads?view=capture")}
+                    >
+                      {`Add ${withArticle(w("lead", { lower: true }))}`}
+                    </AppButton>
+                  </>
+                ) : null
+              }
+            />
+          </section>
+        ) : (
+          <>
+            <div className="bg-card rounded-card flex flex-col gap-3 p-4 md:px-[26px] md:py-4">
+              {serves === "BOTH" && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {serves === "BOTH" ? (
+                    <div
+                      role="tablist"
+                      aria-label="Show"
+                      className="bg-soft flex gap-1 rounded-full p-1"
+                      data-testid="kind-tabs"
+                    >
+                      {(
+                        [
+                          [undefined, "All"],
+                          ["ORGANISATION", w("account", { plural: true })],
+                          ["PERSON", w("contact", { plural: true })],
+                        ] as const
+                      ).map(([kind, label]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          role="tab"
+                          aria-selected={view.kind === kind}
+                          onClick={() => go({ kind })}
+                          className={cn(
+                            "h-8 rounded-full px-3.5 text-sm font-semibold transition-colors",
+                            view.kind === kind ? "bg-ink text-shell" : "hover:bg-line",
+                          )}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              )}
+              <FilterBar
+                searchLabel={`Search ${w("account", { plural: true, lower: true })}`}
+                searchPlaceholder={`Search ${w("account", { plural: true, lower: true })}`}
+                search={view.q}
+                onSearchChange={(q) => go({ q })}
+                groups={[
+                  ...groups(sectors, vocabulary.labels).map((g) =>
+                    g.key === "sector" ? { ...g, label: w("sector") } : g,
+                  ),
+                  ...customFilterGroups(cfDefs),
+                ]}
+                selected={{
+                  sector: view.sector,
+                  tier: view.tier,
+                  ...customSelected(view.cf),
+                }}
+                onSelectedChange={(key, values) => {
+                  const cf = nextCustomFilter(view.cf, key, values);
+                  go(cf ? { cf } : { [key]: values });
+                }}
+                shown={result.total}
+                total={result.grandTotal}
+                onClearAll={clearAll}
+                compact
+                leading={
+                  <StatusMenu
+                    value={
+                      view.lifecycle.length === 0
+                        ? "ALL"
+                        : view.lifecycle.length === 1
+                          ? view.lifecycle[0]
+                          : "MIXED"
+                    }
+                    options={[
+                      { key: "ALL", label: "All", count: result.summary.accounts },
+                      ...LIFECYCLES.map((l) => ({
+                        key: l,
+                        label: vocabulary.labels.lifecycle[l],
+                        count: result.summary.counts[l],
+                      })),
+                      ...(view.lifecycle.length > 1
+                        ? [{ key: "MIXED" as const, label: "Several" }]
+                        : []),
+                    ]}
+                    onChange={(key) =>
+                      key !== "MIXED" && go({ lifecycle: key === "ALL" ? [] : [key] })
+                    }
+                  />
+                }
+              >
+                <label className="bg-soft flex h-10 items-center gap-1.5 rounded-full pr-2 pl-3.5 text-sm md:hidden">
+                  <span className="text-mute">Sort</span>
+                  <select
+                    aria-label="Sort by"
+                    value={`${view.dir === "desc" ? "-" : ""}${view.sort}`}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      const desc = v.startsWith("-");
+                      go({
+                        sort: (desc ? v.slice(1) : v) as AccountSortKey,
+                        dir: desc ? "desc" : "asc",
+                      });
+                    }}
+                    className="max-w-[44vw] truncate bg-transparent font-semibold outline-none"
+                  >
+                    {PHONE_SORTS.map((s) => (
+                      <option key={s.value} value={s.value}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <CustomColumnsPicker
+                  defs={cfDefs}
+                  selected={view.cols ?? []}
+                  onChange={(cols) => go({ cols }, true)}
+                />
+                <ExportCsvButton entity="accounts" query={listParamsToQuery(view)} iconOnly />
+                <div
+                  role="group"
+                  aria-label="Show as"
+                  className="bg-soft flex h-10 shrink-0 items-center rounded-full p-1"
+                >
+                  {(
+                    [
+                      ["list", "List", List],
+                      ["cards", "Cards", LayoutGrid],
+                    ] as const
+                  ).map(([key, label, Icon]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={shownView === key}
+                      aria-label={label}
+                      title={label}
+                      onClick={() => setViewMode(key)}
+                      className={cn(
+                        "inline-flex h-8 w-9 items-center justify-center rounded-full transition-colors",
+                        shownView === key
+                          ? "bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]"
+                          : "text-mute hover:text-ink",
+                      )}
+                    >
+                      <Icon aria-hidden className="size-4" />
+                    </button>
+                  ))}
+                </div>
+                {canCreateDeal && newButtons("hero")}
+              </FilterBar>
+            </div>
+
+            <section className="bg-card rounded-card flex min-w-0 flex-col gap-4 p-4 md:p-[26px]">
+              {selected.size > 0 && (
+                <BulkBar
+                  ids={[...selected]}
+                  arr={selectedArr}
+                  owners={assignOwners}
+                  canAssign={canAssign}
+                  onClear={() => setPicked(new Set())}
+                  onDone={() => {
+                    setPicked(new Set());
+                    router.refresh();
+                  }}
+                />
+              )}
+
+              <LoadingVeil loading={pending} label="Loading accounts">
+                {result.total === 0 ? (
+                  <NoResults
+                    title={`No ${w("account", { plural: true, lower: true })} match`}
+                    text={
+                      params.q
+                        ? `Nothing matches "${params.q}" with these filters. Check the spelling or try a company or contact name.`
+                        : "No account matches these filters."
+                    }
+                    onClear={clearAll}
+                  />
+                ) : shownView === "cards" ? (
+                  <AccountCards
+                    rows={result.rows}
+                    labels={vocabulary.labels}
+                    openId={openView}
+                    onOpen={(id) => router.push(`/accounts/${id}`)}
+                    selected={selected}
+                    onToggle={togglePick}
+                  />
+                ) : (
+                  <DataTable
+                    selected={selected}
+                    onSelectedChange={setPicked}
+                    label="Accounts"
+                    rows={result.rows}
+                    columns={[
+                      { ...COLUMNS(vocabulary.labels)[0], header: w("account") },
+                      ...COLUMNS(vocabulary.labels).slice(1),
+                      ...customColumns<AccountRow>(cfDefs, view.cols),
+                    ]}
+                    getRowId={(r) => r.id}
+                    openId={openView}
+                    onRowClick={(r) => router.push(`/accounts/${r.id}`)}
+                    compact={!!openView}
+                    sort={{ key: view.sort, dir: view.dir }}
+                    onSortChange={(key) => go(toggleSort(view, key as AccountSortKey))}
+                  />
+                )}
+              </LoadingVeil>
+
+              <Pagination
+                page={result.page}
+                pageCount={result.pageCount}
+                onPageChange={(page) => go({ page }, true)}
+              />
+            </section>
+          </>
+        )}
+      </div>
 
       {openView === "new-person" ? (
         <DockedDrawer open onClose={() => setOpen(null)} title={`New ${personWord}`}>

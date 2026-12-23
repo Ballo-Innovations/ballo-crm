@@ -9,6 +9,7 @@ import { DataTable, type Column, type TableSort } from "@/components/shared/data
 import { EmptyState, LoadingVeil, NoResults } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
 import { useFormat } from "@/components/shared/organisation-locale";
+import { StatusMenu } from "@/components/shared/status-menu";
 import { cn } from "@/lib/utils";
 import type { ContractTotals } from "@/modules/contracts/queries";
 import { CONTRACT_FILTERS, type ContractFilter } from "@/modules/contracts/service";
@@ -137,126 +138,110 @@ export function ContractsList({
     go({ sort: { key, dir } });
   }
 
+  // Design option B (like Leads): the figures as cards, the Leads toolbar card (Status menu,
+  // search, count, New), then the list in its own card.
   return (
-    <>
-      <section className="bg-card rounded-card min-w-0 flex-1 p-4 md:p-[26px]">
-        {result.total === 0 ? (
+    <div className="flex min-w-0 flex-1 flex-col gap-3">
+      {result.total === 0 ? (
+        <section className="bg-card rounded-card p-4 md:p-[26px]">
           <EmptyState
             title="No contracts yet"
             text="Create the first one from a template: pick the account, then fill the contract itself."
             actions={canSend && <NewContractLink />}
           />
-        ) : (
-          <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Contract totals">
-              {[
-                {
-                  icon: Wallet,
-                  value: result.totals.live,
-                  label: "Live annual value",
-                  note: `${result.totals.liveCount} live`,
-                  highlight: true,
-                },
-                {
-                  icon: Repeat,
-                  value: result.totals.renewing,
-                  label: "Ending in 90 days",
-                  note: `${result.totals.renewingCount} to renew`,
-                  filter: "renewing" as const,
-                },
-                {
-                  icon: FileSignature,
-                  value: result.totals.out,
-                  label: "Out for signature",
-                  note: `${result.totals.outCount} waiting`,
-                  filter: "out" as const,
-                },
-              ].map((k) => (
-                <div
-                  key={k.label}
-                  className="bg-soft flex min-w-0 flex-col gap-1 rounded-[18px] p-3 md:flex-row md:items-center md:gap-3 md:p-4"
-                >
-                  {/*
-                    Page review: the highlighted figure's icon is ink, since the hero New button
-                    in the same card is its one lime element.
-                  */}
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "hidden size-9 shrink-0 place-items-center rounded-full md:grid",
-                      k.highlight ? "bg-ink text-shell" : "bg-card",
-                    )}
-                  >
-                    <k.icon className="size-[18px]" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-lg font-bold tabular-nums md:text-[22px]">
-                      {k.filter ? (
-                        <button
-                          type="button"
-                          onClick={() => go({ filter: k.filter })}
-                          className="hover:underline"
-                        >
-                          {fmt.moneyCompact(k.value)}
-                        </button>
-                      ) : (
-                        fmt.moneyCompact(k.value)
-                      )}
-                    </p>
-                    <p className="text-xs leading-tight opacity-75 md:text-xs">
-                      {k.label}
-                      <span className="block">{k.note}</span>
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div
-              role="tablist"
-              aria-label="Contract status"
-              className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5"
-            >
-              {FILTER_KEYS.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === f}
-                  onClick={() => go({ filter: f })}
+        </section>
+      ) : (
+        <>
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Contract totals">
+            {[
+              {
+                icon: Wallet,
+                value: result.totals.live,
+                label: "Live annual value",
+                note: `${result.totals.liveCount} live`,
+                highlight: true,
+              },
+              {
+                icon: Repeat,
+                value: result.totals.renewing,
+                label: "Ending in 90 days",
+                note: `${result.totals.renewingCount} to renew`,
+                filter: "renewing" as const,
+              },
+              {
+                icon: FileSignature,
+                value: result.totals.out,
+                label: "Out for signature",
+                note: `${result.totals.outCount} waiting`,
+                filter: "out" as const,
+              },
+            ].map((k) => (
+              <div
+                key={k.label}
+                className="bg-card rounded-card flex min-w-0 flex-col gap-1 p-3 md:flex-row md:items-center md:gap-3 md:p-4"
+              >
+                {/*
+                Page review: the highlighted figure's icon is ink, since the hero New button
+                in the same card is its one lime element.
+              */}
+                <span
+                  aria-hidden
                   className={cn(
-                    "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap transition-colors",
-                    filter === f ? "bg-ink text-shell" : "bg-soft hover:bg-line",
+                    "hidden size-9 shrink-0 place-items-center rounded-full md:grid",
+                    k.highlight ? "bg-ink text-shell" : "bg-soft",
                   )}
                 >
-                  {CONTRACT_FILTERS[f].label}
-                  <span
-                    className={cn(
-                      "text-xs tabular-nums",
-                      filter === f ? "opacity-70" : "text-mute",
+                  <k.icon className="size-[18px]" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-lg font-bold tabular-nums md:text-[22px]">
+                    {k.filter ? (
+                      <button
+                        type="button"
+                        onClick={() => go({ filter: k.filter })}
+                        className="hover:underline"
+                      >
+                        {fmt.moneyCompact(k.value)}
+                      </button>
+                    ) : (
+                      fmt.moneyCompact(k.value)
                     )}
-                  >
-                    {result.counts[f]}
-                  </span>
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="bg-soft focus-within:border-ink focus-within:bg-card flex h-11 min-w-[200px] flex-1 items-center gap-2 rounded-full border-[1.5px] border-transparent px-4">
-                <Search className="text-mute size-4 shrink-0" aria-hidden />
-                <span className="sr-only">Search contracts</span>
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(e) => onSearch(e.target.value)}
-                  placeholder="Search contract or account"
-                  className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-                />
-              </label>
-              <span className="text-mute text-[13px]">
-                {result.rows.length} of {result.counts[filter]}
-              </span>
-              {canSend && <NewContractLink />}
-            </div>
+                  </p>
+                  <p className="text-xs leading-tight opacity-75 md:text-xs">
+                    {k.label}
+                    <span className="block">{k.note}</span>
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="bg-card rounded-card flex flex-wrap items-center gap-2 p-4 md:px-[26px] md:py-4">
+            <StatusMenu
+              value={filter}
+              options={FILTER_KEYS.map((f) => ({
+                key: f,
+                label: CONTRACT_FILTERS[f].label,
+                count: result.counts[f],
+              }))}
+              onChange={(f) => go({ filter: f })}
+            />
+            <label className="bg-soft focus-within:border-ink focus-within:bg-card flex h-10 min-w-[180px] flex-1 items-center gap-2 rounded-full border-[1.5px] border-transparent px-4 md:max-w-[320px]">
+              <Search className="text-mute size-4 shrink-0" aria-hidden />
+              <span className="sr-only">Search contracts</span>
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => onSearch(e.target.value)}
+                placeholder="Search contract or account"
+                className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+              />
+            </label>
+            {canSend && <NewContractLink />}
+            <span className="text-mute ml-auto text-[13px] tabular-nums">
+              {result.rows.length} of {result.counts[filter]}
+            </span>
+          </div>
+          <section className="bg-card rounded-card min-w-0 p-4 md:p-[26px]">
             <LoadingVeil loading={pending} label="Loading contracts">
               {result.rows.length === 0 ? (
                 <NoResults
@@ -284,9 +269,9 @@ export function ContractsList({
                 />
               )}
             </LoadingVeil>
-          </div>
-        )}
-      </section>
-    </>
+          </section>
+        </>
+      )}
+    </div>
   );
 }
