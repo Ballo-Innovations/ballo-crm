@@ -40,6 +40,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Brutus limits: when Brutus refuses a call (429 rate limit, 403 at the daily spend ceiling, or
+  402), BalloCRM now stops calling it for a while instead of asking again on every page view and
+  every warm-up row: for the time Brutus asks in Retry-After after a 429 (30 seconds when it
+  gives none, five minutes at most) and for ten minutes after the other two. Calls in that time
+  get the same refusal back without a request, so every screen shows the same template or
+  rule-based answer as before. The pause is per API key, in memory, ends early on a success, and
+  one log line says when and why it started (`src/lib/brutus-transport.ts`).
 - Insights and the Sales dashboard keep the page's other choices when one form or filter is
   used: showing the win rates for other dates kept the calibration dates and the severity
   filter, and the other way round, the severity pills kept both cards' dates, and the funnel's

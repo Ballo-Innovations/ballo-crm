@@ -3,6 +3,7 @@ import "server-only";
 import type { Plan } from "@prisma/client";
 import type { z } from "zod";
 
+import { createFetchTransport, withBrutusPause } from "./brutus-transport";
 import { db } from "./db";
 import {
   AI_CALL_KIND,
@@ -28,17 +29,13 @@ import {
 
 export type { NarrativeRequest, NarrativeResult } from "./narrative-client";
 
-/** The real transport: one JSON POST with the Bearer key, aborted at the timeout. */
-export const fetchTransport: Transport = async ({ url, apiKey, body, timeoutMs }) => {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs),
-    cache: "no-store",
-  });
-  return { status: res.status, body: await res.json().catch(() => null) };
-};
+/**
+ * The real transport, shared by every caller: one JSON POST with the Bearer key, aborted at the
+ * timeout, behind the pause that stops calls while Brutus is refusing (429, 402, or 403 at the
+ * spend ceiling). A paused call gets the refusal back without a request, so callers fall back
+ * as they do on any other failure.
+ */
+export const fetchTransport: Transport = withBrutusPause(createFetchTransport());
 
 /**
  * The cache: `AiArtifact` rows, keyed by the kind plus the prompt, per organisation. A prompt
