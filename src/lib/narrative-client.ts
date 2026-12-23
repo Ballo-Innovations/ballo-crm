@@ -94,7 +94,14 @@ export type Transport = (call: {
   apiKey: string;
   body: unknown;
   timeoutMs: number;
-}) => Promise<{ status: number; body: unknown }>;
+}) => Promise<{
+  status: number;
+  body: unknown;
+  /** How long Brutus asked to wait before the next call (Retry-After), when it said so. */
+  retryAfterSeconds?: number;
+  /** Why Brutus refused: the `code` of its error body, for example `rate_limited`. */
+  code?: string;
+}>;
 
 export type NarrativeDeps = {
   env: { url: string | undefined; apiKey: string | undefined };
